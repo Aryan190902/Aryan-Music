@@ -1,171 +1,68 @@
-import React, { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom';
-import './AdminShop.css';
-import axios from 'axios';
-import { toast } from 'react-toastify';
-import { useContext } from 'react';
-import { AuthContext } from '../../Auth/AuthContext';
-import { apiUrl } from '../../../apiUrl'; 
+import { useState } from 'react';
+import { toast } from 'sonner';
 
-function AdminShop() {
+import AdminForm from '../AdminForm';
+import Field from '@/components/common/Field';
+import SelectField from '@/components/common/SelectField';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import api from '@/lib/api';
 
-  const navigate = useNavigate();
-  const { user } = useContext(AuthContext);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errMessage, setErrMessage] = useState("");
-  const [name, setName] = useState('');
-  const [price, setPrice] = useState('');
-  const [tag, setTag] = useState('Guitar');
-  const [condition, setCondition] = useState('New');
-  const [stock, setStock] = useState(1);
+const EMPTY = { name: '', Price: '', tag: 'Guitar', condition: 'New', stock: '1' };
+
+export default function AdminShop() {
+  const [form, setForm] = useState(EMPTY);
   const [image, setImage] = useState(null);
-  const [imageUrl, setImageUrl] = useState("");
+  const [imageUrl, setImageUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [formKey, setFormKey] = useState(0); // remounts the file input to clear it
+  const set = (key) => (value) => setForm((current) => ({ ...current, [key]: value }));
 
-  useEffect(()=>{
-    const timeout = setTimeout(()=>{
-      if(user === null){
-        setIsLoading(false);
-        setErrMessage("User not logged in.");
-      }
-    }, 5000)
-
-    if(user === null){
-      console.log("Loading...");
-      return;
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    const data = new FormData();
+    Object.entries(form).forEach(([key, value]) => data.append(key, value));
+    data.append('image', image);
+    setBusy(true);
+    try {
+      const res = await api.post('/api/upload', data);
+      setImageUrl(res.data.item.img);
+      toast.success(`${form.name} is now in the shop`);
+      setForm(EMPTY);
+      setImage(null);
+      setFormKey((key) => key + 1);
+    } catch {
+      toast.error("Couldn't add the item");
+    } finally {
+      setBusy(false);
     }
+  };
 
-    if(user){
-      clearTimeout(timeout);
-      if(user.user.role !== 'Admin'){
-        alert("Only Admins can access this page!");
-        navigate('/');
-      }
-      else{
-        setIsLoading(false);
-      }
-    }
-    return () => clearTimeout(timeout);
-  }, [user, navigate])
-
-  if(isLoading){
-    return <div className='adminShop-loader-div'>Loading... <br />Please check if you have logged in.</div>;
-  }
-
-  if(errMessage){
-    return <div className='adminShop-error-div'>{errMessage}</div>;
-  }
-
-
-    const handleGoBack = () => {
-      navigate('/admin');
-    }
-
-    // const apiUrl = "http://192.168.31.112:5000";
-
-    const handleImageChange = (e) => {
-      setImage(e.target.files[0]);
-    }
-
-    const handleSubmit = async (e) => {
-      e.preventDefault();
-      const formData = new FormData();
-      formData.append('name', name);
-      formData.append('Price', price);
-      formData.append('tag', tag);
-      formData.append('condition', condition);
-      formData.append('stock', stock);
-      formData.append('image', image);
-      try{
-        if(!localStorage.getItem('token')){
-          toast.error("Please login to upload!",{
-            position: "top-right",
-            autoClose: 2000,
-            hideProgressBar: false,
-            closeOnClick: true,
-            pauseOnHover: true,
-            draggable: true,
-            progress: undefined,
-          });
-          navigate('/login');
-          return;
-        }
-
-        const res = await axios.post(`${apiUrl}/api/upload`, formData, {
-          headers: {
-            'Content-Type' : 'multipart/form-data',
-            'Authorization': `Bearer ${localStorage.token}`
-          }
-        })
-        setImageUrl(res.data.imageUrl);
-        console.log('Image uploaded successfully!');
-        toast.success(`${name} is added to the shop`, {
-          position: "top-right",
-          autoClose: 2000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          progress: undefined,
-      });
-      }catch(err){
-        console.error('Error uploading the image:', err);
-        toast.error("Error uploading this item!",{
-          position: "top-right",
-          autoClose: 2000,
-          hideProgressBar: false,
-          closeOnClick: true,
-          pauseOnHover: true,
-          draggable: true,
-          progress: undefined,
-        })
-      }
-    }
-  
-    return (
-      <div className='adminShop-container'>
-        <div>
-          <form onSubmit={handleSubmit} className='adminShop-form-container'>
-            <div className='adminShop-name'>
-              <label>Name:</label>
-              <input type="text" placeholder="Name" value={name} onChange={(e) => setName(e.target.value)} required className='adminShop-form-input'/>
-            </div>
-            <div className='adminShop-price'>
-              <label>Price:</label>
-              <input type="number" placeholder="Price" value={price} onChange={(e) => setPrice(e.target.value)} required className='adminShop-form-input'/>
-            </div>
-            <div className='adminShop-tag'>
-              <label>Tag:</label>
-              <select value={tag} onChange={(e) => setTag(e.target.value)} className='adminShop-form-input'>
-                  <option value="Guitar">Guitar</option>
-                  <option value="Piano">Piano</option>
-                  <option value="Drums">Drums</option>
-                  <option value="Accessories">Accessories</option>
-              </select>
-            </div>
-            <div className='adminShop-condition'>
-              <label>Condition:</label>
-              <select value={condition} onChange={(e) => setCondition(e.target.value)} className='adminShop-form-input'>
-                  <option value="New">New</option>
-                  <option value="Old">Used</option>
-              </select>
-            </div>
-            <div className='adminShop-stock'>
-              <label>Stock:</label>
-              <input type="number" placeholder="Stock" value={stock} onChange={(e) => setStock(e.target.value)} required className='adminShop-form-input' />
-            </div>
-            <div className='adminShop-photo'>
-              <label>Image:</label>
-              <input type="file" onChange={handleImageChange} required className='adminShop-form-input' />
-            </div>
-            <div className='adminShop-btn'>
-              <button type="submit" className='adminShop-form-btn'>Upload</button>
-            </div>
-          </form>
-          {imageUrl && <img src={imageUrl} alt='Uploaded' />}
-        </div>
-        <button onClick={handleGoBack} className='goBack-btn'>Go Back</button>
+  return (
+    <AdminForm title="Add a shop item" onSubmit={handleSubmit}>
+      <Field label="Name">{(id) => <Input id={id} value={form.name} onChange={(e) => set('name')(e.target.value)} required />}</Field>
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label="Price (₹)">
+          {(id) => <Input id={id} type="number" min="0" value={form.Price} onChange={(e) => set('Price')(e.target.value)} required />}
+        </Field>
+        <Field label="Stock">
+          {(id) => <Input id={id} type="number" min="0" value={form.stock} onChange={(e) => set('stock')(e.target.value)} required />}
+        </Field>
+        <SelectField
+          label="Instrument"
+          value={form.tag}
+          onChange={set('tag')}
+          options={[['Guitar', 'Guitar'], ['Piano', 'Piano'], ['Drums', 'Drums'], ['Accessories', 'Accessories']]}
+        />
+        <SelectField label="Condition" value={form.condition} onChange={set('condition')} options={[['New', 'New'], ['Old', 'Used']]} />
       </div>
-    )
+      <Field label="Photo" hint="JPG or PNG">
+        {(id) => <Input key={formKey} id={id} type="file" accept="image/png,image/jpeg" onChange={(e) => setImage(e.target.files[0])} required />}
+      </Field>
+      <Button type="submit" size="lg" disabled={busy}>
+        {busy ? 'Uploading…' : 'Add to shop'}
+      </Button>
+      {imageUrl && <img src={imageUrl} alt="Last item added" className="mx-auto max-h-56 rounded-xl" />}
+    </AdminForm>
+  );
 }
-
-export default AdminShop

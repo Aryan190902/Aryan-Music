@@ -1,63 +1,52 @@
-import React, { useContext, useState } from 'react';
-import './Login.css';
-import { FaUser } from "react-icons/fa";
-import { RiLockPasswordFill } from "react-icons/ri";
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AuthContext } from './AuthContext';
-import { toast } from 'react-toastify';
+import { toast } from 'sonner';
 
-const Login= () => {
+import { useAuth } from './AuthContext';
+import AuthLayout from './AuthLayout';
+import Field from '@/components/common/Field';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
-  const {login} = useContext(AuthContext);
+export default function Login() {
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const[formData, setFormData] = useState({
-    username: '',
-    password: '',
-  });
+  const [form, setForm] = useState({ username: '', password: '' });
+  const [busy, setBusy] = useState(false);
+  const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const {username, password} = formData;
-  const onChange = e => setFormData({...formData, [e.target.name]: e.target.value});
-
-  const onSubmit = async e => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    if(!username || !password)  return console.error({msg: "Username or password is null"})
-    try{
-      await login(username, password);
-      console.log("User Logged in!")
+    setBusy(true);
+    try {
+      await login(form.username, form.password);
       navigate('/');
-    }catch(err){
-      toast.error("Error logging in!",{
-        position: "top-right",
-        autoClose: 2000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-      });
+    } catch (err) {
+      toast.error(err.response?.data?.msg ?? "Couldn't log in. Please try again.");
+    } finally {
+      setBusy(false);
     }
-  }
+  };
 
   return (
-    <div className='login-container'>
-        <div className='login-card'>
-            <form className='login-form' onSubmit={onSubmit}>
-                <h2 className='login-label'>Login</h2>
-                <div className='username'>
-                        <FaUser className='userIcon'/>
-                        <input type="text" placeholder='Username' name="username" value={username} onChange={onChange} required/>
-                </div>
-                <div className='password'>
-                    <RiLockPasswordFill className='passIcon'/>
-                    <input type="password" placeholder='********' name="password" value={password} onChange={onChange} required/>
-                </div>
-                <button className='login-btn' type='submit'>LOG IN</button>
-                <hr className='divider'/>
-                <p className='newText'>New registration? Sign up <Link to="/signup">here</Link></p>
-            </form>
-        </div>
-    </div>
-  )
+    <AuthLayout title="Welcome back" description="Log in to see your lessons and notices.">
+      <form onSubmit={onSubmit} className="grid gap-5">
+        <Field label="Username">
+          {(id) => <Input id={id} name="username" autoComplete="username" value={form.username} onChange={onChange} required />}
+        </Field>
+        <Field label="Password">
+          {(id) => <Input id={id} type="password" name="password" autoComplete="current-password" value={form.password} onChange={onChange} required />}
+        </Field>
+        <Button type="submit" size="lg" disabled={busy}>
+          {busy ? 'Logging in…' : 'Log in'}
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          New here?{' '}
+          <Link to="/signup" className="font-semibold text-primary hover:underline">
+            Create an account
+          </Link>
+        </p>
+      </form>
+    </AuthLayout>
+  );
 }
-
-export default Login

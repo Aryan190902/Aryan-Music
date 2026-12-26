@@ -1,71 +1,58 @@
-import React, { useContext, useState } from 'react'
-import './Signup.css';
-import {Link} from 'react-router-dom';
-import { AuthContext } from './AuthContext';
-import { useNavigate } from 'react-router-dom';
-import { toast } from 'react-toastify';
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 
-const Signup= () => {
+import { useAuth } from './AuthContext';
+import AuthLayout from './AuthLayout';
+import Field from '@/components/common/Field';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 
-  const navigate =  useNavigate();
-  const {register} = useContext(AuthContext);
-  const [formData, setFormData] = useState({
-    name: '',
-    mobileNo: '',
-    username: '',
-    password: ''
-  })
+export default function Signup() {
+  const { register } = useAuth();
+  const navigate = useNavigate();
+  const [form, setForm] = useState({ name: '', mobileNo: '', username: '', password: '' });
+  const [busy, setBusy] = useState(false);
+  const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const {name, mobileNo, username, password} = formData;
-
-  const onChange = e => setFormData({...formData, [e.target.name]: e.target.value});
-
-  const onSubmit = async e => {
+  const onSubmit = async (e) => {
     e.preventDefault();
-    try{
-      await register(name, mobileNo, username, password);
+    setBusy(true);
+    try {
+      await register(form.name, form.mobileNo, form.username, form.password);
       navigate('/');
-    }catch(err){
-      toast.error("Error signing up!",{
-        position: "top-right",
-        autoClose: 2000,
-        hideProgressBar: false,
-        closeOnClick: true,
-        pauseOnHover: true,
-        draggable: true,
-        progress: undefined,
-      });
+    } catch (err) {
+      toast.error(err.response?.data?.msg ?? "Couldn't sign up. Please try again.");
+    } finally {
+      setBusy(false);
     }
-  }
+  };
 
   return (
-    <div className='signup-container'>
-      <div className='signup-box'>
-        <h2>Signup</h2>
-        <form onSubmit={onSubmit}>
-          <div className='fullname'>
-          <label>Full Name</label>
-            <input type="text" placeholder='John Cena' name="name" value={name} onChange={onChange} required/>
-          </div>
-          <div className='phone'>
-          <label>Mobile No.</label>
-            <input type="tel" placeholder='XXXXX-XXXXX' name="mobileNo" value={mobileNo} onChange={onChange} pattern='[0-9]{10}' required/>
-          </div>
-          <div className='username'>
-          <label>Username</label>
-            <input type="text" placeholder='John1234' name="username" value={username} onChange={onChange} required/>
-          </div>
-          <div className='password'>
-          <label>Password</label>
-            <input type="password" placeholder='********' name="password" value={password} onChange={onChange} required/>
-          </div>
-          <button className='signup-btn' type='submit'>SIGNUP</button>
-          <hr className='divider'/>
-          <p className='to-login'>Already have an account? <Link to='/login' className='link-login'>Login</Link> here</p>
-        </form>
-      </div>
-    </div>
-  )
+    <AuthLayout title="Create your account" description="It takes a minute.">
+      <form onSubmit={onSubmit} className="grid gap-4">
+        <Field label="Full name">{(id) => <Input id={id} name="name" autoComplete="name" value={form.name} onChange={onChange} required />}</Field>
+        <Field label="Mobile number" hint="10 digits, without +91">
+          {(id) => (
+            <Input id={id} type="tel" inputMode="numeric" name="mobileNo" autoComplete="tel-national" pattern="[0-9]{10}" value={form.mobileNo} onChange={onChange} required />
+          )}
+        </Field>
+        <Field label="Username">
+          {(id) => <Input id={id} name="username" autoComplete="username" value={form.username} onChange={onChange} required />}
+        </Field>
+        <Field label="Password">
+          {(id) => <Input id={id} type="password" name="password" autoComplete="new-password" value={form.password} onChange={onChange} required />}
+        </Field>
+        <Button type="submit" size="lg" className="mt-2" disabled={busy}>
+          {busy ? 'Creating account…' : 'Sign up'}
+        </Button>
+        <p className="text-center text-sm text-muted-foreground">
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-primary hover:underline">
+            Log in
+          </Link>
+        </p>
+      </form>
+    </AuthLayout>
+  );
 }
-
-export default Signup;
