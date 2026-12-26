@@ -75,25 +75,32 @@ router.put('/update-post', authMiddleware, roleMiddleware(['Admin']), async (req
 })
 
 router.get('/lessons', authMiddleware, roleMiddleware(['Admin']), async(req, res) => {
-    const lessons = await LessonData.find({});
-    return res.status(200).json({
-        lessons
-    });
+    try{
+        const lessons = await LessonData.find({});
+        return res.status(200).json({
+            lessons
+        });
+    }catch(err){
+        return res.status(500).json({msg: 'Server error'});
+    }
 });
 
 router.get('/lesson/:public_id', authMiddleware, roleMiddleware(['Admin']), async(req, res) => {
-    const id = req.params.public_id;
-    const lesson = await LessonData.findOne({
-        public_id: id,
-    });
-    if(!lesson){
-        return res.status(404).json({
-            msg: 'Not found 404'
+    try{
+        const lesson = await LessonData.findOne({
+            public_id: req.params.public_id,
         });
+        if(!lesson){
+            return res.status(404).json({
+                msg: 'Not found 404'
+            });
+        }
+        return res.status(200).json({
+            lesson
+        });
+    }catch(err){
+        return res.status(500).json({msg: 'Server error'});
     }
-    return res.status(200).json({
-        lesson
-    });
 })
 
 
@@ -130,22 +137,28 @@ router.post('/new-lesson', authMiddleware, roleMiddleware(['Admin']), upload.sin
 
 
 router.put('/lesson/:public_id', authMiddleware, roleMiddleware(['Admin']), async(req, res) => {
-    const body = req.body;
-    const id = req.params.public_id;
-    await LessonData.updateOne({
-        public_id: id
-    }, body);
+    try{
+        await LessonData.updateOne({
+            public_id: req.params.public_id
+        }, req.body);
 
-    return res.status(200).json({
-        msg: 'Updated!'
-    });
+        return res.status(200).json({
+            msg: 'Updated!'
+        });
+    }catch(err){
+        return res.status(500).json({msg: 'Server error'});
+    }
 });
 
 router.delete('/lesson/:public_id', authMiddleware, roleMiddleware(['Admin']), async(req, res) => {
     const id = req.params.public_id;
     try{
-        await LessonData.deleteOne({public_id: id});
-        await cloudinary.uploader.destroy(id, {resource_type: 'raw'});
+        const lesson = await LessonData.findOneAndDelete({public_id: id});
+        // lesson.public_id is our own UUID; Cloudinary's id is the path in the file URL.
+        const cloudinaryId = lesson?.lesson_url.match(/\/upload\/(?:v\d+\/)?(.+)$/)?.[1];
+        if(cloudinaryId){
+            await cloudinary.uploader.destroy(decodeURIComponent(cloudinaryId), {resource_type: 'raw'});
+        }
         return res.status(200).json({
             msg: 'Deleted Successfully'
         });

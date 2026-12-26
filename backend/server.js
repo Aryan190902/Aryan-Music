@@ -13,11 +13,11 @@ const videoRoutes = require('./routes/video.js');
 const keepAlive = require('./keepAlive.js');
 const lessonRoutes = require('./routes/lesson.js');
 
-const allowedOrigin = "https://aryanmusic.co.in";
-// const allowedOrigin = ["https://aryanmusic.co.in", "http://localhost:3000", "http://ip_address:3000"];
+// Comma-separated list. Set ALLOWED_ORIGINS=http://localhost:3000 to run locally.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "https://aryanmusic.co.in").split(",");
 app.use(cors({
   origin: function(origin, callback){
-    if(!origin || allowedOrigin === origin){
+    if(!origin || allowedOrigins.includes(origin)){
       callback(null, true);
     }
     else{

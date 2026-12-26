@@ -1,125 +1,139 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react'
-import './Shop.css';
-import { CartContext } from '../Cart/CartContext';
-import axios from 'axios';
-import { apiUrl } from '../../apiUrl';
-function Shop() {
+import { useEffect, useState } from 'react';
+import { ShoppingBag, SlidersHorizontal, Store } from 'lucide-react';
 
-    const [shopData, setShopData] = useState([]);
-    // const apiUrl = "http://192.168.31.112:5000";
-    useEffect(() => {
-        const fetchShopData = async() => {
-            try{
-                const res = await axios.get(`${apiUrl}/api/shop-items`);
-                setShopData(res.data);
-            }catch(err){
-                console.error('Error fetching shop data', err);
-            }
-        }
+import { useCart } from '@/components/Cart/CartContext';
+import EmptyState from '@/components/common/EmptyState';
+import Field from '@/components/common/Field';
+import Page from '@/components/common/Page';
+import PageHeader from '@/components/common/PageHeader';
+import SelectField from '@/components/common/SelectField';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
+import { Skeleton } from '@/components/ui/skeleton';
+import api from '@/lib/api';
+import { formatPrice } from '@/lib/format';
 
-        fetchShopData();
-    }, [])
+const NO_FILTERS = { min: '', max: '', tag: 'all', condition: 'all' };
 
-    const [filteredShopData, setFilteredShopData] = useState(shopData);
-    const [priceLow, setPriceLow] = useState(0);
-    const [priceHigh, setPriceHigh] = useState(1000000);
-    const [tag, setTag] = useState('');
-    const [condition, setCondition] = useState('');
-    const [isFilterVisible, setIsFilterVisible] = useState(false);
-    const filterFunction = useCallback(() => {
-        let filteredData = [];
-        for (let i = 0; i < shopData.length; i++) {
-            if(
-                shopData[i].Price <= priceHigh && 
-                shopData[i].Price >= priceLow && 
-                (!tag || shopData[i].tag === tag) && 
-                (!condition || shopData[i].condition === condition))
-            {
-                filteredData.push(shopData[i]);
-            }
-        }
-        setFilteredShopData(filteredData);
-    }, [priceLow, priceHigh, tag, condition, shopData])
-    useEffect(()=>{
-        filterFunction();
-    }, [filterFunction]);
-
-    const { addToCart } = useContext(CartContext);
-
-    const toggleButton = () => {
-        setIsFilterVisible(!isFilterVisible);
-    }
-
+function Filters({ filters, setFilters }) {
+  const set = (key) => (value) => setFilters({ ...filters, [key]: value });
   return (
-    <div className='shop-container'>
-        <div className='shop-component'>
-            <div className='filter-toggle-div'>
-                <button className='filter-toggle-btn' onClick={toggleButton}>Filter</button>
-            </div>
-            <div className={`filter-component ${isFilterVisible?'modal':''}`}>
-                <span className='close-filter-btn' onClick={toggleButton}>&times;</span>
-                <label className='filter-label head'>Filters:</label>
-                <div className='filter-section-inputs'>
-                    <label className='filter-label'>
-                        Low Price:
-                        <input
-                            type="number"
-                            value={priceLow}
-                            onChange={(e) => setPriceLow(e.target.value)}
-                            className='input-area'
-                        />
-                    </label>
-                    <label className='filter-label'>
-                        High Price:
-                        <input
-                            type="number"
-                            value={priceHigh}
-                            onChange={(e) => setPriceHigh(e.target.value)}
-                            className='input-area'
-                        />
-                    </label>
-                    <label className='filter-label'>
-                        Intrument: <br />
-                        <select value={tag} onChange={(e) => setTag(e.target.value)} className='input-area'>
-                            <option value="" className='option-area'>All</option>
-                            <option value="Guitar" className='option-area'> Guitar</option>
-                            <option value="Piano" className='option-area'>Piano</option>
-                            <option value="Drums" className='option-area'>Drum</option>
-                            <option value="Accessory" className='option-area'>Accessories</option>
-                        </select>
-                    </label>
-                    <label className='filter-label'>
-                        Condition: <br />
-                        <select value={condition} onChange={(e) => setCondition(e.target.value)} className='input-area'>
-                            <option value="" className='option-area'>All</option>
-                            <option value="New" className='option-area'>New</option>
-                            <option value="Old" className='option-area'>Used</option>
-                        </select>
-                    </label>
-                </div>
-            </div>
-            <div>
-                <h1>Shop</h1>
-                <div className='shop-grid'>
-                    {
-                        filteredShopData.map((item, key) => (
-                            <div className='shop-grid-item' key={key}>
-                                <img src={`${item.img}`} alt="bla"/>
-                                <div className='info'>
-                                    <h3 className='info-name'>{item.name}</h3>
-                                    <h2 className='info-price'>₹{item.Price}/-</h2>
-                                    <div className='info-btn-container'>
-                                        <button className='info-btn' onClick={() => addToCart(item)}>Add to Cart</button>
-                                    </div>
-                                </div>
-                            </div>
-                        ))
-                    }
-                </div>
-            </div>
-        </div>
+    <div className="grid gap-5">
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Min price">
+          {(id) => <Input id={id} type="number" min="0" placeholder="₹0" value={filters.min} onChange={(e) => set('min')(e.target.value)} />}
+        </Field>
+        <Field label="Max price">
+          {(id) => <Input id={id} type="number" min="0" placeholder="Any" value={filters.max} onChange={(e) => set('max')(e.target.value)} />}
+        </Field>
+      </div>
+      <SelectField
+        label="Instrument"
+        value={filters.tag}
+        onChange={set('tag')}
+        options={[['all', 'All'], ['Guitar', 'Guitar'], ['Piano', 'Piano'], ['Drums', 'Drums'], ['Accessories', 'Accessories']]}
+      />
+      <SelectField
+        label="Condition"
+        value={filters.condition}
+        onChange={set('condition')}
+        options={[['all', 'All'], ['New', 'New'], ['Old', 'Used']]}
+      />
+      <Button variant="outline" onClick={() => setFilters(NO_FILTERS)}>
+        Clear filters
+      </Button>
     </div>
-  )
+  );
 }
 
-export default Shop
+export default function Shop() {
+  const { addToCart } = useCart();
+  const [items, setItems] = useState([]);
+  const [status, setStatus] = useState('loading');
+  const [filters, setFilters] = useState(NO_FILTERS);
+
+  useEffect(() => {
+    api
+      .get('/api/shop-items')
+      .then((res) => {
+        setItems(res.data);
+        setStatus('ready');
+      })
+      .catch(() => setStatus('error'));
+  }, []);
+
+  const visible = items.filter(
+    (item) =>
+      (filters.min === '' || item.Price >= Number(filters.min)) &&
+      (filters.max === '' || item.Price <= Number(filters.max)) &&
+      (filters.tag === 'all' || item.tag === filters.tag) &&
+      (filters.condition === 'all' || item.condition === filters.condition)
+  );
+
+  return (
+    <Page>
+      <PageHeader title="Shop" description="Instruments and accessories from the academy.">
+        <Sheet>
+          <SheetTrigger asChild>
+            <Button variant="outline" className="lg:hidden">
+              <SlidersHorizontal /> Filters
+            </Button>
+          </SheetTrigger>
+          <SheetContent title="Filters">
+            <Filters filters={filters} setFilters={setFilters} />
+          </SheetContent>
+        </Sheet>
+      </PageHeader>
+
+      <div className="grid items-start gap-8 lg:grid-cols-[17rem_1fr]">
+        <Card className="sticky top-24 hidden p-5 lg:block">
+          <Filters filters={filters} setFilters={setFilters} />
+        </Card>
+
+        {status === 'loading' ? (
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+            {[1, 2, 3].map((n) => (
+              <Skeleton key={n} className="aspect-[3/4]" />
+            ))}
+          </div>
+        ) : status === 'error' ? (
+          <EmptyState icon={Store} title="The shop didn't load" description="Please refresh the page in a moment." />
+        ) : visible.length === 0 ? (
+          <EmptyState
+            icon={Store}
+            title={items.length ? 'Nothing matches these filters' : 'The shop is empty for now'}
+            description={items.length ? 'Try a wider price range or another instrument.' : 'Check back soon.'}
+          >
+            {items.length > 0 && <Button onClick={() => setFilters(NO_FILTERS)}>Clear filters</Button>}
+          </EmptyState>
+        ) : (
+          <ul className="grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3">
+            {visible.map((item) => (
+              <li key={item._id}>
+                <Card className="flex h-full flex-col overflow-hidden">
+                  <div className="relative aspect-square bg-muted">
+                    <img src={item.img} alt={item.name} loading="lazy" className="size-full object-cover" />
+                    <Badge variant="secondary" className="absolute top-3 left-3 bg-card/95">
+                      {item.condition === 'Old' ? 'Used' : item.condition}
+                    </Badge>
+                  </div>
+                  <div className="flex flex-1 flex-col p-3 sm:p-4">
+                    <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{item.tag}</p>
+                    <h2 className="mt-1 leading-snug font-semibold sm:text-lg">{item.name}</h2>
+                    <p className="mt-1 mb-4 text-lg font-bold text-primary">{formatPrice(item.Price)}</p>
+                    <Button size="sm" className="mt-auto w-full" onClick={() => addToCart(item)}>
+                      <ShoppingBag /> Add to cart
+                    </Button>
+                  </div>
+                </Card>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Page>
+  );
+}

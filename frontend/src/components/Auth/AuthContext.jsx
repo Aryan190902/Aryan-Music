@@ -1,113 +1,64 @@
-import React, { createContext, useEffect, useReducer, useCallback, useRef } from 'react';
-import axios from 'axios';
-import { apiUrl } from '../../apiUrl'; 
-const AuthContext = createContext();
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-const authReducer = (state, action) => {
-  switch (action.type) {
-    case 'USER_LOADED':
-        return {
-            ...state,
-            isAuthenticated: true,
-            user: action.payload,
-        };
-    case 'LOGIN_SUCCESS':
-    case 'REGISTER_SUCCESS':
-      localStorage.setItem('token', action.payload.token);
-      return {
-        ...state,
-        ...action.payload,
-        isAuthenticated: true,
-      };
-    case 'AUTH_ERROR':
-    case 'LOGOUT':
-      localStorage.removeItem('token');
-      return {
-        ...state,
-        token: null,
-        isAuthenticated: false,
-        user: null,
-      };
-    default:
-      return state;
-  }
-};
+import api from '@/lib/api';
 
-const AuthProvider = ({ children }) => {
-  const initialState = {
-    token: localStorage.getItem('token'),
-    isAuthenticated: null,
-    user: null,
-  };
+const AuthContext = createContext(null);
 
-  const [state, dispatch] = useReducer(authReducer, initialState);
+function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem('token')));
 
-  const register = async (name, mobileNo, username, password) => {
-    try{
-      const res = await axios.post(`${apiUrl}/api/auth/register`, { name, mobileNo, username, password });
-      dispatch({ type: 'REGISTER_SUCCESS', payload: res.data });
-    } catch(err){
-      console.error(err.message);
-      throw err;
+  const logout = useCallback(() => {
+    localStorage.removeItem('token');
+    setUser(null);
+  }, []);
+
+  const loadUser = useCallback(async () => {
+    try {
+      const res = await api.get('/api/auth/user');
+      setUser(res.data.user);
+    } catch (err) {
+      // Keep the token if the server was only unreachable.
+      if ([400, 401].includes(err.response?.status)) logout();
+    } finally {
+      setLoading(false);
     }
-  };
-  let isFetchingUser = useRef(false);
-  const loadUser = useCallback(async() => {
-    if(isFetchingUser.current || !localStorage.token || state.isAuthenticated){ 
-      // state.isAuthenticated stopped the infinite loadUser() calling loop.
-      return;
-    }
-    isFetchingUser.current = true;
-    if (localStorage.token) {
-      const config = {
-        headers: {
-          'Authorization': `Bearer ${localStorage.token}`,
-        },
-      };
-      try {
-        const res = await axios.get(`${apiUrl}/api/auth/user`, config);
-        dispatch({ type: 'USER_LOADED', payload: res.data });
-      } catch (err) {
-        console.error(err.message);
-        dispatch({type: 'AUTH_ERROR'});
-      } finally{
-        isFetchingUser.current = false;
-      }
-    }
-  }, [dispatch, state.isAuthenticated]);
+  }, [logout]);
 
-  const login = async (username, password) => {
-    try{
-      const res = await axios.post(`${apiUrl}/api/auth/login`, { username, password });
-      dispatch({ type: 'LOGIN_SUCCESS', payload: res.data });
-    } catch(err){
-      console.error(err.message);
-      dispatch({type: 'AUTH_ERROR'});
-      throw err;
-    }
-  };
-  const logout = () => dispatch({ type: 'LOGOUT' });
+  useEffect(() => {
+    if (localStorage.getItem('token')) loadUser();
+  }, [loadUser]);
 
-  useEffect(()=>{
-    // to stop loadUser() to be called indefinately.
-    if(initialState.token){
-      loadUser();
-    }
-  }, [initialState.token, loadUser]);
+  useEffect(() => {
+    window.addEventListener('auth:expired', logout);
+    return () => window.removeEventListener('auth:expired', logout);
+  }, [logout]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        ...state,
-        login,
-        register,
-        logout,
-        loadUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  const startSession = useCallback(
+    async (path, body) => {
+      const res = await api.post(path, body);
+      localStorage.setItem('token', res.data.token);
+      await loadUser();
+    },
+    [loadUser]
   );
-};
 
-export { AuthContext, AuthProvider };
+  const value = useMemo(
+    () => ({
+      user,
+      loading,
+      isAuthenticated: Boolean(user),
+      login: (username, password) => startSession('/api/auth/login', { username, password }),
+      register: (name, mobileNo, username, password) =>
+        startSession('/api/auth/register', { name, mobileNo, username, password }),
+      logout,
+    }),
+    [user, loading, startSession, logout]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+const useAuth = () => useContext(AuthContext);
+
+export { AuthProvider, useAuth };
