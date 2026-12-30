@@ -8,9 +8,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Toggle } from '@/components/ui/toggle';
 import api from '@/lib/api';
 
-import Chip from './Chip';
 import { GENRES, INSTRUMENTS, LANGUAGES, LENGTHS, VOICES } from './options';
 
 const EMPTY = {
@@ -51,10 +51,13 @@ export default function SongForm({ onCreated }) {
     <Card>
       <CardContent>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-          <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold sm:col-span-2">
-            <Switch checked={form.instrumental} onCheckedChange={set('instrumental')} />
-            Instrumental only
-          </label>
+          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+            <h2 className="text-xl font-semibold">Make a new song</h2>
+            <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <Switch checked={form.instrumental} onCheckedChange={set('instrumental')} />
+              Instrumental only
+            </label>
+          </div>
           {!form.instrumental && (
             <Field label="Lyrics" hint="Mark sections with [verse], [chorus] or [bridge]." className="sm:col-span-2">
               {(id) => (
@@ -76,14 +79,16 @@ export default function SongForm({ onCreated }) {
             <legend className="mb-2 text-sm font-semibold">Instruments</legend>
             <div className="flex flex-wrap gap-2">
               {INSTRUMENTS.map((name) => (
-                <Chip key={name} pressed={form.instruments.includes(name)} onClick={() => toggle(name)}>{name}</Chip>
+                <Toggle key={name} className="capitalize" pressed={form.instruments.includes(name)} onPressedChange={() => toggle(name)}>
+                  {name}
+                </Toggle>
               ))}
             </div>
           </fieldset>
-          <Field label="Anything else" hint="Mood, tempo, era, how it should build.">
+          <Field label="Anything else" hint="Mood, tempo, era, how it should build." className="content-start">
             {(id) => <Input id={id} maxLength={300} value={form.description} onChange={(e) => set('description')(e.target.value)} />}
           </Field>
-          <Field label="Title (optional)">
+          <Field label="Title (optional)" hint="Shown in your song list." className="content-start">
             {(id) => <Input id={id} maxLength={100} value={form.title} onChange={(e) => set('title')(e.target.value)} />}
           </Field>
           <Button type="submit" size="lg" className="sm:col-span-2" disabled={busy}>

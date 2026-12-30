@@ -1,9 +1,13 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Music } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
+import EmptyState from '@/components/common/EmptyState';
 import Page from '@/components/common/Page';
 import PageHeader from '@/components/common/PageHeader';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import api from '@/lib/api';
 
 import SongCard from './SongCard';
@@ -15,7 +19,10 @@ const isBusy = (song) => song.status === 'working' || song.tracks.some((t) => t.
 export default function MusicStudio() {
   const [songs, setSongs] = useState([]);
   const [status, setStatus] = useState('loading');
-  const [editing, setEditing] = useState('');
+  // The open song is part of the address, so the browser's Back button closes the editor.
+  const [params, setParams] = useSearchParams();
+  const editing = params.get('song');
+  const list = useRef(null);
 
   const load = useCallback(async () => {
     try {
@@ -39,47 +46,65 @@ export default function MusicStudio() {
     return () => clearTimeout(timer);
   }, [busy, songs, load]);
 
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [editing]);
+
   const replace = (song) => setSongs((old) => old.map((s) => (s._id === song._id ? song : s)));
+
+  function created(song) {
+    setSongs((old) => [song, ...old]);
+    // The new song is below the form; bring it into view.
+    requestAnimationFrame(() => list.current?.scrollIntoView({ behavior: 'smooth' }));
+  }
 
   async function remove(song) {
     try {
       await api.delete(`/api/music/songs/${song._id}`);
       setSongs((old) => old.filter((s) => s._id !== song._id));
-      if (editing === song._id) setEditing('');
     } catch (error) {
       toast.error(error.response?.data?.msg ?? "Couldn't delete the song");
     }
   }
 
-  const open = songs.find((song) => song._id === editing);
+  const open = songs.find((song) => song._id === editing && song.status === 'done');
 
   return (
-    <Page className="max-w-5xl">
-      <PageHeader title="Music studio" description="Write lyrics, pick the sound, then mix the tracks." backTo="/admin" backLabel="Admin" />
-      <div className="grid gap-10">
-        {open ? (
-          <StemEditor key={open._id} song={open} onSong={replace} onClose={() => setEditing('')} />
-        ) : (
-          <SongForm onCreated={(song) => setSongs((old) => [song, ...old])} />
-        )}
-        <section className="grid gap-4">
-          <h2 className="text-2xl font-semibold">Your songs</h2>
-          {status === 'loading' && <p className="text-muted-foreground">Loading…</p>}
-          {status === 'error' && (
-            <p className="flex items-center gap-3 text-muted-foreground">
-              Couldn&apos;t load your songs. <Button variant="outline" size="sm" onClick={load}>Try again</Button>
-            </p>
-          )}
-          {status === 'ready' && !songs.length && <p className="text-muted-foreground">No songs yet.</p>}
-          {songs.map((song) => (
-            <SongCard key={song._id} song={song} onDelete={() => remove(song)}
-              onEdit={() => {
-                setEditing(song._id);
-                window.scrollTo({ top: 0 });
-              }} />
-          ))}
-        </section>
+    <Page className={open ? 'max-w-5xl' : 'max-w-3xl'}>
+      {open ? (
+        <>
+          <PageHeader title={open.title} description={open.caption} backTo="/admin/music" backLabel="All songs" />
+          <StemEditor key={open._id} song={open} onSong={replace} />
+        </>
+      ) : (
+        <PageHeader title="Music studio" description="Write lyrics, pick the sound, then mix the tracks." backTo="/admin" backLabel="Admin" />
+      )}
+      {/* Kept while the editor is open, so what was typed isn't lost. */}
+      <div hidden={Boolean(open)}>
+        <SongForm onCreated={created} />
       </div>
+      {!open && (
+        <section ref={list} className="mt-10 scroll-mt-24">
+          <h2 className="mb-4 text-2xl font-semibold">Your songs</h2>
+          {status === 'loading' ? (
+            <div className="grid gap-3">
+              {[1, 2].map((n) => <Skeleton key={n} className="h-24" />)}
+            </div>
+          ) : status === 'error' ? (
+            <EmptyState icon={Music} title="Your songs didn't load" description="Check your connection and try again.">
+              <Button variant="outline" onClick={load}>Try again</Button>
+            </EmptyState>
+          ) : songs.length === 0 ? (
+            <EmptyState icon={Music} title="No songs yet" description="Fill in the form above to make your first one." />
+          ) : (
+            <ul className="grid gap-3">
+              {songs.map((song) => (
+                <SongCard key={song._id} song={song} onDelete={() => remove(song)} onEdit={() => setParams({ song: song._id })} />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </Page>
   );
 }

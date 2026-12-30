@@ -1,19 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Pause, Play, Square, X } from 'lucide-react';
+import { Check, Download, Pause, Play, Scissors, Square } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Toggle } from '@/components/ui/toggle';
 import api from '@/lib/api';
 
-import Chip from './Chip';
 import { createMixer, DEFAULTS, peaks } from './mixer';
-import { TRACKS, trackLabel } from './options';
-import TrackLane from './TrackLane';
-
-const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+import { clock, TRACKS, trackLabel } from './options';
+import TrackLane, { PendingLane } from './TrackLane';
 
 /** The track editor for one finished song. Give it `key={song._id}` so each song starts fresh. */
-export default function StemEditor({ song, onSong, onClose }) {
+export default function StemEditor({ song, onSong }) {
   const mixer = useRef(null);
   const requested = useRef(new Set()); // tracks already being loaded
   const unsaved = useRef(null);
@@ -156,58 +155,65 @@ export default function StemEditor({ song, onSong, onClose }) {
   }
 
   const taken = new Map(song.tracks.map((t) => [t.name, t.status]));
+  const pending = song.tracks.filter((t) => t.status === 'working').map((t) => t.name);
   const loaded = names.every((name) => waves[name] || failed[name]);
+  const anySolo = names.some((name) => solos[name]);
 
   return (
-    <section aria-label={`Editing ${song.title}`} className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h2 className="mr-auto text-2xl font-semibold break-words">{song.title}</h2>
-        <Button variant="ghost" size="sm" onClick={onClose}><X /> Close editor</Button>
-      </div>
-
-      <div className="rounded-2xl border bg-card p-4">
-        <p className="mb-1 text-sm font-semibold">Split into tracks</p>
-        <p className="mb-3 text-xs text-muted-foreground">
-          The model rebuilds each part from the song, so expect a close match rather than an exact split.
-          Every split uses GPU time.
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {TRACKS.map(([name, label]) => {
-            const status = taken.get(name);
-            return (
-              <Chip key={name} pressed={wanted.includes(name)} disabled={status === 'working' || status === 'done'}
-                onClick={() => setWanted((old) => (old.includes(name) ? old.filter((n) => n !== name) : [...old, name]))}>
-                {label}
-                {status === 'working' && ' (splitting…)'}
-                {status === 'done' && ' ✓'}
-                {status === 'failed' && ' (failed, try again)'}
-              </Chip>
-            );
-          })}
+    <div className="grid gap-4">
+      <Card>
+        <div className="flex flex-wrap items-center gap-3 p-4">
+          <Button onClick={toggle} disabled={!loaded && !playing}>
+            {playing ? <Pause /> : <Play />} {playing ? 'Pause' : 'Play'}
+          </Button>
+          <Button variant="outline" size="icon" onClick={stop} aria-label="Stop"><Square /></Button>
+          <span className="text-sm text-muted-foreground tabular-nums">{clock(time)} / {clock(duration)}</span>
+          {/* Icon only on a phone, so the controls stay on one line. */}
+          <Button variant="outline" className="ml-auto w-10 px-0 sm:w-auto sm:px-5" onClick={download}
+            disabled={!loaded || exporting} aria-label="Download mix">
+            <Download /> <span className="hidden sm:inline">{exporting ? 'Exporting…' : 'Download mix'}</span>
+          </Button>
         </div>
-        <Button size="sm" className="mt-3" disabled={!wanted.length || splitting} onClick={split}>
-          {splitting ? 'Starting…' : 'Split selected'}
-        </Button>
-      </div>
+      </Card>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={toggle} disabled={!loaded && !playing}>
-          {playing ? <Pause /> : <Play />} {playing ? 'Pause' : 'Play'}
-        </Button>
-        <Button variant="outline" size="icon" onClick={stop} aria-label="Stop"><Square /></Button>
-        <span className="text-sm tabular-nums">{clock(time)} / {clock(duration)}</span>
-        <Button variant="outline" className="ml-auto" onClick={download} disabled={!loaded || exporting}>
-          <Download /> {exporting ? 'Exporting…' : 'Download mix'}
-        </Button>
-      </div>
-
-      <ul className="grid gap-3">
-        {names.map((name) => (
-          <TrackLane key={name} name={name} settings={settingsFor(name)} solo={Boolean(solos[name])}
+      {names.map((name) => {
+        const settings = settingsFor(name);
+        return (
+          <TrackLane key={name} name={name} settings={settings} solo={Boolean(solos[name])}
+            silenced={settings.mute || (anySolo && !solos[name])}
+            note={name === 'mix' && ready.length > 0 && settings.mute ? 'Muted so nothing plays twice.' : ''}
             peaks={waves[name]} failed={failed[name]} progress={duration ? Math.min(time / duration, 1) : 0}
             onChange={change(name)} onSolo={() => setSolos((old) => ({ ...old, [name]: !old[name] }))} onSeek={seek} />
-        ))}
-      </ul>
-    </section>
+        );
+      })}
+      {pending.map((name) => <PendingLane key={name} name={name} />)}
+
+      <Card>
+        <CardContent>
+          <h2 className="text-xl font-semibold">Split into tracks</h2>
+          <p className="mt-1 mb-4 text-sm text-muted-foreground">
+            Pick the parts you want to mix on their own. The model rebuilds each one from the song, so it is a close
+            match, not an exact split.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {TRACKS.map(([name, label]) => {
+              const status = taken.get(name);
+              return (
+                <Toggle key={name} pressed={wanted.includes(name)} disabled={status === 'working' || status === 'done'}
+                  onPressedChange={(on) => setWanted((old) => (on ? [...old, name] : old.filter((n) => n !== name)))}>
+                  {status === 'done' && <Check />}
+                  {label}
+                  {status === 'failed' && ' (try again)'}
+                </Toggle>
+              );
+            })}
+          </div>
+          <Button className="mt-4" disabled={!wanted.length || splitting} onClick={split}>
+            <Scissors />
+            {splitting ? 'Starting…' : wanted.length ? `Split ${wanted.length} track${wanted.length > 1 ? 's' : ''}` : 'Split tracks'}
+          </Button>
+        </CardContent>
+      </Card>
+    </div>
   );
 }

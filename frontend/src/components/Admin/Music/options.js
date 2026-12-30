@@ -26,3 +26,8 @@ export const TRACKS = [
 ];
 
 export const trackLabel = (name) => (name === 'mix' ? 'Full song' : Object.fromEntries(TRACKS)[name] ?? name);
+
+/** 75 -> "1:15" */
+export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+
+export const lengthLabel = (seconds) => Object.fromEntries(LENGTHS)[String(seconds)] ?? `${seconds} seconds`;
