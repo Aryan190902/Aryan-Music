@@ -11,23 +11,28 @@ import { Textarea } from '@/components/ui/textarea';
 import { Toggle } from '@/components/ui/toggle';
 import api from '@/lib/api';
 
-import { GENRES, INSTRUMENTS, LANGUAGES, LENGTHS, VOICES } from './options';
+import { GENRES, INSTRUMENTS, LANGUAGES, LENGTHS, LINE_UPS, VOICES } from './options';
 
 const EMPTY = {
-  title: '', genre: 'pop', instruments: [], voice: 'female', language: 'unknown', seconds: '60',
+  title: '', genre: 'pop', instruments: LINE_UPS.pop, voice: 'female', language: 'unknown', seconds: '60',
   instrumental: false, lyrics: '', description: '',
 };
 
 export default function SongForm({ onCreated }) {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [picked, setPicked] = useState(false); // the instruments were changed by hand
   const set = (name) => (value) => setForm((old) => ({ ...old, [name]: value }));
-  const toggle = (instrument) =>
+  const chooseGenre = (genre) =>
+    setForm((old) => ({ ...old, genre, instruments: picked ? old.instruments : LINE_UPS[genre] ?? [] }));
+  const toggle = (instrument) => {
+    setPicked(true);
     set('instruments')(
       form.instruments.includes(instrument)
         ? form.instruments.filter((name) => name !== instrument)
         : [...form.instruments, instrument].slice(0, 8)
     );
+  };
 
   async function submit(event) {
     event.preventDefault();
@@ -67,7 +72,7 @@ export default function SongForm({ onCreated }) {
               )}
             </Field>
           )}
-          <SelectField label="Genre" value={form.genre} onChange={set('genre')} options={GENRES} />
+          <SelectField label="Genre" value={form.genre} onChange={chooseGenre} options={GENRES} />
           <SelectField label="Length" value={form.seconds} onChange={set('seconds')} options={LENGTHS} />
           {!form.instrumental && (
             <>
@@ -76,7 +81,10 @@ export default function SongForm({ onCreated }) {
             </>
           )}
           <fieldset className="sm:col-span-2">
-            <legend className="mb-2 text-sm font-semibold">Instruments</legend>
+            <legend className="mb-1 text-sm font-semibold">Instruments</legend>
+            <p className="mb-2 text-xs text-muted-foreground">
+              Filled in from the genre until you change them. They become the tracks in the editor.
+            </p>
             <div className="flex flex-wrap gap-2">
               {INSTRUMENTS.map((name) => (
                 <Toggle key={name} className="capitalize" pressed={form.instruments.includes(name)} onPressedChange={() => toggle(name)}>

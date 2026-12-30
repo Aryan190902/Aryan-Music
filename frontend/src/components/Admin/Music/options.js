@@ -10,6 +10,21 @@ export const INSTRUMENTS = [
   'harmonium', 'violin', 'strings', 'synth', 'saxophone', 'dholak',
 ];
 
+// What each genre usually has. The form ticks these, so every song is saved with its instruments.
+export const LINE_UPS = {
+  pop: ['piano', 'drums', 'bass guitar'],
+  rock: ['electric guitar', 'bass guitar', 'drums'],
+  'lo-fi': ['piano', 'drums', 'bass guitar'],
+  bollywood: ['piano', 'strings', 'dholak'],
+  'hindustani classical': ['sitar', 'tabla', 'harmonium'],
+  'indian folk': ['dholak', 'flute', 'harmonium'],
+  devotional: ['harmonium', 'tabla', 'flute'],
+  jazz: ['piano', 'saxophone', 'bass guitar', 'drums'],
+  'hip hop': ['drums', 'bass guitar', 'synth'],
+  'electronic dance music': ['synth', 'drums', 'bass guitar'],
+  ambient: ['synth', 'strings'],
+};
+
 export const VOICES = [['any', 'Let the model choose'], ['female', 'Female'], ['male', 'Male'], ['duet', 'Duet'], ['choir', 'Choir']];
 
 export const LANGUAGES = [
