@@ -23,3 +23,7 @@ npm run dev            # http://localhost:3000
 ## Deploy
 
 `npm run build` in `frontend/` writes to `frontend/build/`, as before. The API address is read from `VITE_API_URL` or the older `REACT_APP_API_URL`.
+
+## Music studio (admin only)
+
+`/admin/music` makes songs from lyrics with ACE-Step and lets you split and mix their instrument tracks. The model runs on Modal, not in this repo. Setup: `music-service/README.md`.

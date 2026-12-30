@@ -1,0 +1,96 @@
+import { useState } from 'react';
+import { toast } from 'sonner';
+
+import Field from '@/components/common/Field';
+import SelectField from '@/components/common/SelectField';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import api from '@/lib/api';
+
+import Chip from './Chip';
+import { GENRES, INSTRUMENTS, LANGUAGES, LENGTHS, VOICES } from './options';
+
+const EMPTY = {
+  title: '', genre: 'pop', instruments: [], voice: 'female', language: 'unknown', seconds: '60',
+  instrumental: false, lyrics: '', description: '',
+};
+
+export default function SongForm({ onCreated }) {
+  const [form, setForm] = useState(EMPTY);
+  const [busy, setBusy] = useState(false);
+  const set = (name) => (value) => setForm((old) => ({ ...old, [name]: value }));
+  const toggle = (instrument) =>
+    set('instruments')(
+      form.instruments.includes(instrument)
+        ? form.instruments.filter((name) => name !== instrument)
+        : [...form.instruments, instrument].slice(0, 8)
+    );
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    try {
+      const { data } = await api.post('/api/music/songs', {
+        ...form,
+        genre: form.genre === 'none' ? '' : form.genre,
+        seconds: Number(form.seconds),
+      });
+      toast.success('Making your song. The first one after a break takes longer.');
+      onCreated(data.song);
+    } catch (error) {
+      toast.error(error.response?.data?.msg ?? "Couldn't start the song");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card>
+      <CardContent>
+        <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-semibold sm:col-span-2">
+            <Switch checked={form.instrumental} onCheckedChange={set('instrumental')} />
+            Instrumental only
+          </label>
+          {!form.instrumental && (
+            <Field label="Lyrics" hint="Mark sections with [verse], [chorus] or [bridge]." className="sm:col-span-2">
+              {(id) => (
+                <Textarea id={id} rows={9} maxLength={4096} required value={form.lyrics}
+                  onChange={(e) => set('lyrics')(e.target.value)}
+                  placeholder={'[verse]\nFirst lines here\n\n[chorus]\nThe part that repeats'} />
+              )}
+            </Field>
+          )}
+          <SelectField label="Genre" value={form.genre} onChange={set('genre')} options={GENRES} />
+          <SelectField label="Length" value={form.seconds} onChange={set('seconds')} options={LENGTHS} />
+          {!form.instrumental && (
+            <>
+              <SelectField label="Voice" value={form.voice} onChange={set('voice')} options={VOICES} />
+              <SelectField label="Language" value={form.language} onChange={set('language')} options={LANGUAGES} />
+            </>
+          )}
+          <fieldset className="sm:col-span-2">
+            <legend className="mb-2 text-sm font-semibold">Instruments</legend>
+            <div className="flex flex-wrap gap-2">
+              {INSTRUMENTS.map((name) => (
+                <Chip key={name} pressed={form.instruments.includes(name)} onClick={() => toggle(name)}>{name}</Chip>
+              ))}
+            </div>
+          </fieldset>
+          <Field label="Anything else" hint="Mood, tempo, era, how it should build.">
+            {(id) => <Input id={id} maxLength={300} value={form.description} onChange={(e) => set('description')(e.target.value)} />}
+          </Field>
+          <Field label="Title (optional)">
+            {(id) => <Input id={id} maxLength={100} value={form.title} onChange={(e) => set('title')(e.target.value)} />}
+          </Field>
+          <Button type="submit" size="lg" className="sm:col-span-2" disabled={busy}>
+            {busy ? 'Sending…' : 'Make the song'}
+          </Button>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

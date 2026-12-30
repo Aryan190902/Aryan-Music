@@ -1,0 +1,30 @@
+const mongoose = require('mongoose');
+
+// One separated instrument track of a song.
+const trackSchema = new mongoose.Schema({
+    name: { type: String, required: true },
+    jobId: { type: String, required: true },
+    status: { type: String, enum: ['working', 'done', 'failed'], default: 'working' },
+    error: String,
+}, { _id: false });
+
+// A generated song. The audio itself stays with the music service; this is what we know about it.
+const songSchema = new mongoose.Schema({
+    title: { type: String, required: true },
+    genre: String,
+    instruments: [String],
+    voice: String,
+    description: String,
+    lyrics: String,
+    instrumental: Boolean,
+    language: String,
+    seconds: Number,
+    caption: String,
+    jobId: { type: String, required: true },
+    status: { type: String, enum: ['working', 'done', 'failed'], default: 'working' },
+    error: String,
+    tracks: [trackSchema],
+    mix: { type: mongoose.Schema.Types.Mixed, default: {} }, // saved fader settings per track
+}, { timestamps: true });
+
+module.exports = mongoose.model('Song', songSchema);

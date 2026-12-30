@@ -21,6 +21,7 @@ const Admin = lazy(() => import('./components/Admin/Admin'));
 const AdminFeaturedVideo = lazy(() => import('./components/Admin/FeaturedVideo/AdminFeaturedVideo'));
 const AdminLessons = lazy(() => import('./components/Admin/Lessons/Lessons'));
 const AdminViewLesson = lazy(() => import('./components/Admin/Lessons/ViewLesson'));
+const MusicStudio = lazy(() => import('./components/Admin/Music/MusicStudio'));
 const UpdateRole = lazy(() => import('./components/Admin/Roles/UpdateRole'));
 const UserList = lazy(() => import('./components/Admin/Roles/UserList'));
 const AdminShop = lazy(() => import('./components/Admin/Shop/AdminShop'));
@@ -85,6 +86,7 @@ export default function App() {
                 <Route path="update-role/:id" element={<UpdateRole />} />
                 <Route path="lessons" element={<AdminLessons />} />
                 <Route path="lessons/:id" element={<AdminViewLesson />} />
+                <Route path="music" element={<MusicStudio />} />
               </Route>
               <Route path="*" element={<NotFound />} />
             </Routes>
