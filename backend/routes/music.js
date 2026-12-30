@@ -1,11 +1,12 @@
 // Admin-only music studio. Mounted at /api/music.
-const { Router } = require('express');
+const express = require('express');
+const { Router } = express;
 const mongoose = require('mongoose');
 const authMiddleware = require('../middleware/auth');
 const roleMiddleware = require('../middleware/role');
 const Song = require('../models/Song');
 const music = require('../services/music');
-const { TRACKS, readSong, readMix } = require('../services/songOptions');
+const { TRACKS, TAKE_ID, readSong, readMix, readClips } = require('../services/songOptions');
 
 const router = Router();
 router.use(authMiddleware, roleMiddleware(['Admin']));
@@ -92,19 +93,48 @@ router.post('/songs/:id/tracks', handle(async (req, res) => {
 router.put('/songs/:id/mix', handle(async (req, res) => {
     const song = await findSong(req.params.id);
     if (!song) return res.status(404).json({ msg: 'Not found' });
-    await Song.updateOne({ _id: song._id }, { $set: { mix: readMix(req.body.mix) } });
+    await Song.updateOne(
+        { _id: song._id },
+        { $set: { mix: readMix(req.body.mix), clips: readClips(req.body.clips) } },
+    );
     res.json({ msg: 'Saved' });
+}));
+
+// A microphone recording, sent as the raw audio the browser made.
+router.post('/songs/:id/takes', express.raw({ type: 'audio/*', limit: '30mb' }), handle(async (req, res) => {
+    const song = await findSong(req.params.id);
+    if (!song) return res.status(404).json({ msg: 'Not found' });
+    if (song.status !== 'done') return res.status(409).json({ msg: 'The song is not ready yet' });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ msg: 'No audio received' });
+    if (song.takes.length >= 30) return res.status(400).json({ msg: 'This song has 30 recordings. Delete one first.' });
+    const take = {
+        id: `take-${Date.now().toString(36)}`,
+        // Numbered after the highest one left, so deleting never makes two with one name.
+        name: `Recording ${Math.max(0, ...song.takes.map((t) => Number(t.name.split(' ')[1]) || 0)) + 1}`,
+    };
+    await music.saveTake(song.jobId, take.id, req.body, req.get('content-type'));
+    await Song.updateOne({ _id: song._id }, { $push: { takes: take } });
+    res.status(201).json({ take });
+}));
+
+router.delete('/songs/:id/takes/:take', handle(async (req, res) => {
+    const song = await findSong(req.params.id);
+    const { take } = req.params;
+    if (!song || !TAKE_ID.test(take)) return res.status(404).json({ msg: 'Not found' });
+    await music.removeTake(song.jobId, take);
+    await Song.updateOne({ _id: song._id }, { $pull: { takes: { id: take } } });
+    res.json({ msg: 'Deleted' });
 }));
 
 router.get('/songs/:id/audio/:name', handle(async (req, res) => {
     const song = await findSong(req.params.id);
     const { name } = req.params;
-    const jobId = name === 'mix'
-        ? song?.status === 'done' && song.jobId
-        : song?.tracks.find((t) => t.name === name && t.status === 'done')?.jobId;
+    let jobId = song?.tracks.find((t) => t.name === name && t.status === 'done')?.jobId;
+    if (song?.status === 'done' && (name === 'mix' || song.takes.some((take) => take.id === name))) jobId = song.jobId;
     if (!jobId) return res.status(404).json({ msg: 'Not found' });
+    const { data, type } = await music.audio(jobId, name);
     res.set('Cache-Control', 'private, max-age=86400');
-    res.type('audio/mpeg').send(Buffer.from(await music.audio(jobId, name)));
+    res.type(type).send(Buffer.from(data));
 }));
 
 router.delete('/songs/:id', handle(async (req, res) => {

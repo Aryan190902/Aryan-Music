@@ -28,8 +28,8 @@ function readSong(body = {}) {
         language: /^([a-z]{2,3}|unknown)$/.test(body.language) ? body.language : 'unknown',
         seconds: Number(body.seconds),
     };
-    if (!Number.isInteger(song.seconds) || song.seconds < 10 || song.seconds > 240) {
-        return { error: 'Choose a length between 10 and 240 seconds' };
+    if (!Number.isInteger(song.seconds) || song.seconds < 10 || song.seconds > 300) {
+        return { error: 'Choose a length between 10 seconds and 5 minutes' };
     }
     if (!instrumental && !song.lyrics) return { error: 'Add lyrics, or choose instrumental' };
 
@@ -45,12 +45,16 @@ function readSong(body = {}) {
     return { song };
 }
 
+const TAKE_ID = /^take-[a-z0-9]{4,20}$/;
+const clamp = (value, low, high, fallback) =>
+    Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
+// The tracks a request may talk about: the full song, the split parts and recordings.
+const trackNames = (body) => ['mix', ...TRACKS, ...Object.keys(body ?? {}).filter((key) => TAKE_ID.test(key)).slice(0, 30)];
+
 // Fader settings, kept inside sensible ranges.
 function readMix(body = {}) {
-    const clamp = (value, low, high, fallback) =>
-        Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
     const mix = {};
-    for (const name of ['mix', ...TRACKS]) {
+    for (const name of trackNames(body)) {
         const track = body?.[name];
         if (!track || typeof track !== 'object') continue;
         mix[name] = {
@@ -63,4 +67,20 @@ function readMix(body = {}) {
     return mix;
 }
 
-module.exports = { TRACKS, readSong, readMix };
+// Where each piece of each track sits on the timeline, in seconds.
+function readClips(body = {}) {
+    const clips = {};
+    for (const name of trackNames(body)) {
+        if (!Array.isArray(body?.[name])) continue;
+        clips[name] = body[name].slice(0, 200)
+            .filter((clip) => clip && [clip.start, clip.offset, clip.duration].every(Number.isFinite))
+            .map((clip) => ({
+                start: clamp(clip.start, 0, 900, 0),
+                offset: clamp(clip.offset, 0, 900, 0),
+                duration: clamp(clip.duration, 0.01, 900, 0.01),
+            }));
+    }
+    return clips;
+}
+
+module.exports = { TRACKS, TAKE_ID, readSong, readMix, readClips };

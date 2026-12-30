@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Music } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Music } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 
 import EmptyState from '@/components/common/EmptyState';
@@ -11,8 +11,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import api from '@/lib/api';
 
 import SongCard from './SongCard';
+import Editor from './editor/Editor';
 import SongForm from './SongForm';
-import StemEditor from './StemEditor';
 
 const isBusy = (song) => song.status === 'working' || song.tracks.some((t) => t.status === 'working');
 
@@ -70,11 +70,21 @@ export default function MusicStudio() {
   const open = songs.find((song) => song._id === editing && song.status === 'done');
 
   return (
-    <Page className={open ? 'max-w-5xl' : 'max-w-3xl'}>
+    <Page className={open ? 'max-w-[96rem] py-5 sm:py-6' : 'max-w-3xl'}>
       {open ? (
         <>
-          <PageHeader title={open.title} description={open.caption} backTo="/admin/music" backLabel="All songs" />
-          <StemEditor key={open._id} song={open} onSong={replace} />
+          {/* A small header leaves the screen to the editor. */}
+          <header className="mb-4">
+            <Link to="/admin/music" className="mb-1 inline-flex items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-primary">
+              <ArrowLeft className="size-4" />
+              All songs
+            </Link>
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h1 className="text-2xl font-semibold tracking-tight">{open.title}</h1>
+              <p className="text-sm text-muted-foreground">{open.caption}</p>
+            </div>
+          </header>
+          <Editor key={open._id} song={open} onSong={replace} />
         </>
       ) : (
         <PageHeader title="Music studio" description="Write lyrics, pick the sound, then mix the tracks." backTo="/admin" backLabel="Admin" />

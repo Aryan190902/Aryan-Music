@@ -25,6 +25,8 @@ const songSchema = new mongoose.Schema({
     error: String,
     tracks: [trackSchema],
     mix: { type: mongoose.Schema.Types.Mixed, default: {} }, // saved fader settings per track
-}, { timestamps: true });
+    clips: { type: mongoose.Schema.Types.Mixed, default: {} }, // how each track was cut and arranged
+    takes: [{ _id: false, id: String, name: String }], // microphone recordings
+}, { timestamps: true, minimize: false });
 
 module.exports = mongoose.model('Song', songSchema);

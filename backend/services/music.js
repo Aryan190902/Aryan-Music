@@ -18,7 +18,14 @@ module.exports = {
     startSong: async (request) => (await client().post('/jobs', request)).data.id,
     startTracks: async (jobId, tracks) => (await client().post(`/jobs/${jobId}/tracks`, { tracks })).data.id,
     status: async (jobId) => (await client().get(`/jobs/${jobId}`)).data,
-    audio: async (jobId, name) =>
-        (await client().get(`/jobs/${jobId}/audio/${name}`, { responseType: 'arraybuffer' })).data,
+    audio: async (jobId, name) => {
+        const reply = await client().get(`/jobs/${jobId}/audio/${name}`, { responseType: 'arraybuffer' });
+        return { data: reply.data, type: reply.headers['content-type'] || 'audio/mpeg' };
+    },
     remove: async (jobId) => { await client().delete(`/jobs/${jobId}`); },
+    saveTake: async (jobId, take, data, type) => {
+        await client().put(`/jobs/${jobId}/takes/${take}`, data,
+            { headers: { 'Content-Type': type }, maxBodyLength: Infinity });
+    },
+    removeTake: async (jobId, take) => { await client().delete(`/jobs/${jobId}/takes/${take}`); },
 };

@@ -3,14 +3,14 @@ import { Slider as SliderPrimitive } from 'radix-ui';
 import { cn } from '@/lib/utils';
 
 /** One-thumb slider. `thumbLabel` names it for screen readers. */
-function Slider({ className, thumbLabel, ...props }) {
+function Slider({ className, trackClassName, thumbLabel, ...props }) {
   return (
     <SliderPrimitive.Root
       data-slot="slider"
       className={cn('relative flex h-5 w-full touch-none items-center select-none data-[disabled]:opacity-50', className)}
       {...props}
     >
-      <SliderPrimitive.Track className="relative h-1.5 grow overflow-hidden rounded-full bg-muted">
+      <SliderPrimitive.Track className={cn('relative h-1.5 grow overflow-hidden rounded-full bg-muted', trackClassName)}>
         <SliderPrimitive.Range className="absolute h-full bg-primary" />
       </SliderPrimitive.Track>
       <SliderPrimitive.Thumb

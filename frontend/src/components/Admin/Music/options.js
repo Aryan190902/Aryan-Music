@@ -17,7 +17,7 @@ export const LANGUAGES = [
   ['te', 'Telugu'], ['bn', 'Bengali'], ['es', 'Spanish'], ['fr', 'French'],
 ];
 
-export const LENGTHS = [['30', '30 seconds'], ['60', '1 minute'], ['120', '2 minutes'], ['180', '3 minutes'], ['240', '4 minutes']];
+export const LENGTHS = [['30', '30 seconds'], ['60', '1 minute'], ['120', '2 minutes'], ['180', '3 minutes'], ['240', '4 minutes'], ['300', '5 minutes']];
 
 export const TRACKS = [
   ['vocals', 'Vocals'], ['backing_vocals', 'Backing vocals'], ['drums', 'Drums'], ['percussion', 'Percussion'],

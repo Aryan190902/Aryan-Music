@@ -4,7 +4,7 @@ ACE-Step 1.5 on a Modal GPU. The admin page at `/admin/music` calls the site's b
 
 ```
 Admin page (React)  ->  backend /api/music (admin login)  ->  this service (API key)  ->  ACE-Step on a GPU
-                        song details and mix in MongoDB        audio in a Modal Volume
+                        song details and edits in MongoDB      audio in a Modal Volume
 ```
 
 This repository holds no model files. Modal downloads them on the first run and keeps them in a Volume.
@@ -42,6 +42,8 @@ Modal bills the GPU (L4, about $0.74 an hour) while a container is up: starting,
 ## Good to know
 
 - Songs use the `acestep-v15-turbo` model. Splitting uses `acestep-v15-base`, the only standard one that can do it.
+- Songs can be up to 5 minutes. Nothing that long has been generated or split on the real model yet.
+- Microphone recordings made in the editor are kept in the same Volume, and are deleted with their song. Cuts and moves never change the audio files.
 - Splitting is done by the generating model, so a track is rebuilt from the song and the tracks may not add up to the original exactly.
 - The optional ACE-Step language model is never loaded. Only your lyrics and the description go to the audio model.
 - To upgrade ACE-Step, change `ACE_STEP_COMMIT` in `app.py` and check `engine.py` against its docs.
