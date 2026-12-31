@@ -44,7 +44,7 @@ web_image = (
 
 GPU_SETTINGS = dict(
     image=gpu_image,
-    gpu="L4",
+    gpu=["L4", "A10"],
     volumes={"/models": models, "/songs": songs},
     max_containers=1,  # one job at a time, which also caps what it can cost
     scaledown_window=30,  # seconds the GPU stays up, and billed, after its last job
