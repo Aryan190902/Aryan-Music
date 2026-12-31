@@ -7,8 +7,8 @@ import { Toggle } from '@/components/ui/toggle';
 
 import { TRACKS } from '../options';
 
-/** Pick more parts to split out of the song. */
-export default function AddTracks({ taken, busy, onSplit }) {
+/** Pick more parts to split out of the song, or to add to your vocal. */
+export default function AddTracks({ taken, busy, onSplit, fromVocal }) {
   const [open, setOpen] = useState(false);
   const [wanted, setWanted] = useState([]);
   return (
@@ -17,12 +17,14 @@ export default function AddTracks({ taken, busy, onSplit }) {
         <Button size="sm" className="h-9 rounded-lg"><Plus /> Add track</Button>
       </PopoverTrigger>
       <PopoverContent>
-        <p className="font-semibold">Split a part out of the song</p>
+        <p className="font-semibold">{fromVocal ? 'Add an instrument to your vocal' : 'Split a part out of the song'}</p>
         <p className="mt-1 mb-3 text-xs text-muted-foreground">
-          The model rebuilds each part from the song, so it is a close match, not an exact split.
+          {fromVocal
+            ? 'The model plays each new part to fit your voice.'
+            : 'The model rebuilds each part from the song, so it is a close match, not an exact split.'}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {TRACKS.map(([name, label]) => {
+          {TRACKS.filter(([name]) => !fromVocal || name !== 'vocals').map(([name, label]) => {
             const status = taken.get(name);
             return (
               <Toggle key={name} className="h-8 px-3 text-xs" pressed={wanted.includes(name)}
@@ -41,7 +43,7 @@ export default function AddTracks({ taken, busy, onSplit }) {
               setOpen(false);
             }
           }}>
-          {busy ? 'Starting…' : wanted.length ? `Split ${wanted.length} part${wanted.length > 1 ? 's' : ''}` : 'Choose parts'}
+          {busy ? 'Starting…' : wanted.length ? `${fromVocal ? 'Add' : 'Split'} ${wanted.length} part${wanted.length > 1 ? 's' : ''}` : 'Choose parts'}
         </Button>
       </PopoverContent>
     </Popover>

@@ -52,6 +52,7 @@ export default function Editor({ song, onSong }) {
   const [splitting, setSplitting] = useState(false);
   const [exporting, setExporting] = useState(false);
 
+  const fromVocal = song.source === 'vocal'; // the "mix" is your own singing, with instruments added
   const stems = song.tracks.filter((t) => t.status === 'done').map((t) => t.name);
   const takes = song.takes ?? [];
   const names = ['mix', ...stems, ...takes.map((t) => t.id)];
@@ -60,9 +61,13 @@ export default function Editor({ song, onSong }) {
   const suggested = partsOf(song);
   const missing = suggested.filter((part) => !['done', 'working'].includes(taken.get(part.name)));
 
-  const labelOf = (name) => takes.find((t) => t.id === name)?.name ?? trackLabel(name);
-  // Once there are separate parts, the full song starts muted so nothing plays twice.
-  const settingsFor = (name) => ({ ...DEFAULTS, mute: name === 'mix' && stems.length > 0, ...changes[name] });
+  // With your own vocal, a track is called by the instrument you asked for, not the model's family name.
+  const asked = fromVocal ? Object.fromEntries(suggested.map((p) => [p.name, p.detail.charAt(0).toUpperCase() + p.detail.slice(1)])) : {};
+  const labelOf = (name) =>
+    takes.find((t) => t.id === name)?.name ?? (fromVocal && name === 'mix' ? 'Your vocal' : asked[name] ?? trackLabel(name));
+  // Once there are separate parts, the full song starts muted so nothing plays twice. A vocal
+  // of your own is not part of the added instruments, so it stays on.
+  const settingsFor = (name) => ({ ...DEFAULTS, mute: name === 'mix' && !fromVocal && stems.length > 0, ...changes[name] });
   const loaded = names.every((name) => buffers[name] || failed[name]);
   const ready = loaded && Object.keys(buffers).length > 0;
   const arrangement = history.present;
@@ -412,7 +417,7 @@ export default function Editor({ song, onSong }) {
           onUndo={() => step(arrange.undo)} onRedo={() => step(arrange.redo)}
           onZoom={(factor) => setPps(Math.min(200, Math.max(4, scale * factor)))} onExport={exportMix}
         >
-          <AddTracks taken={taken} busy={splitting} onSplit={split} />
+          <AddTracks taken={taken} busy={splitting} onSplit={split} fromVocal={fromVocal} />
         </Toolbar>
 
         <div ref={scroller} data-timeline className="relative max-h-[calc(100dvh-17rem)] min-h-96 overflow-auto [--strip:168px] md:[--strip:240px]">
@@ -501,10 +506,10 @@ export default function Editor({ song, onSong }) {
             {pending.map((name) => (
               <div key={name} className={cn(ROW, 'h-16')}>
                 <div className={cn(STRIP, 'flex items-center gap-2 px-3 text-[13px] font-semibold')}>
-                  <Loader2 className="size-3.5 animate-spin" /> {trackLabel(name)}
+                  <Loader2 className="size-3.5 animate-spin" /> {labelOf(name)}
                 </div>
                 <div style={grid}>
-                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/55">Being split from the song…</p>
+                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/55">{fromVocal ? 'Being played to fit your vocal…' : 'Being split from the song…'}</p>
                 </div>
               </div>
             ))}
@@ -517,12 +522,12 @@ export default function Editor({ song, onSong }) {
                     <span className="block truncate text-[11px] text-white/45 capitalize">{part.detail}</span>
                   </span>
                   <Button variant="stage" size="sm" className="h-7 rounded-md border-white/20 px-2.5 text-xs" disabled={splitting}
-                    aria-label={`Split out ${part.label}`} onClick={() => split([part.name])}>
-                    Split
+                    aria-label={`${fromVocal ? 'Add' : 'Split out'} ${part.label}`} onClick={() => split([part.name])}>
+                    {fromVocal ? 'Add' : 'Split'}
                   </Button>
                 </div>
                 <div style={grid}>
-                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/40">Not split from the song yet</p>
+                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/40">{fromVocal ? 'Not added yet' : 'Not split from the song yet'}</p>
                 </div>
               </div>
             ))}
@@ -536,7 +541,7 @@ export default function Editor({ song, onSong }) {
         <div className="flex flex-wrap items-center gap-3 border-t border-white/10 bg-[#221c1a] px-3 py-2 text-xs text-white/55">
           {missing.length > 1 && (
             <Button size="sm" className="h-8 rounded-lg text-xs" disabled={splitting} onClick={() => split(missing.map((p) => p.name))}>
-              Split all {missing.length} parts you chose
+              {fromVocal ? `Add all ${missing.length} instruments you chose` : `Split all ${missing.length} parts you chose`}
             </Button>
           )}
           <span>Space plays. C cuts, V moves, S splits at the playhead. Wear headphones when you record.</span>

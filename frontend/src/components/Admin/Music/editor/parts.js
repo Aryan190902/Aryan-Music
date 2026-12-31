@@ -11,7 +11,7 @@ const PART_OF = {
 export function partsOf(song) {
   const parts = new Map();
   const add = (name, detail) => parts.set(name, [...(parts.get(name) ?? []), detail]);
-  if (!song.instrumental) {
+  if (!song.instrumental && song.source !== 'vocal') {
     add('vocals', song.voice && song.voice !== 'any' ? song.voice : 'lead');
     if (song.voice === 'duet' || song.voice === 'choir') add('backing_vocals', song.voice);
   }

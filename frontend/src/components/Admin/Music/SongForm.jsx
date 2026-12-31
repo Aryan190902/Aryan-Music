@@ -18,7 +18,7 @@ const EMPTY = {
   instrumental: false, lyrics: '', description: '',
 };
 
-export default function SongForm({ onCreated }) {
+export default function SongForm({ header, onCreated }) {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState(false); // the instruments were changed by hand
@@ -56,8 +56,8 @@ export default function SongForm({ onCreated }) {
     <Card>
       <CardContent>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
-          <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-            <h2 className="text-xl font-semibold">Make a new song</h2>
+          <div className="sm:col-span-2">{header}</div>
+          <div className="flex justify-end sm:col-span-2">
             <label className="flex cursor-pointer items-center gap-2 text-sm">
               <Switch checked={form.instrumental} onCheckedChange={set('instrumental')} />
               Instrumental only

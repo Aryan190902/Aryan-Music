@@ -12,12 +12,15 @@ import api from '@/lib/api';
 
 import SongCard from './SongCard';
 import Editor from './editor/Editor';
+import ModeSwitch from './ModeSwitch';
 import SongForm from './SongForm';
+import VocalForm from './VocalForm';
 
 const isBusy = (song) => song.status === 'working' || song.tracks.some((t) => t.status === 'working');
 
 export default function MusicStudio() {
   const [songs, setSongs] = useState([]);
+  const [mode, setMode] = useState('lyrics');
   const [status, setStatus] = useState('loading');
   // The open song is part of the address, so the browser's Back button closes the editor.
   const [params, setParams] = useSearchParams();
@@ -87,11 +90,16 @@ export default function MusicStudio() {
           <Editor key={open._id} song={open} onSong={replace} />
         </>
       ) : (
-        <PageHeader title="Music studio" description="Write lyrics, pick the sound, then mix the tracks." backTo="/admin" backLabel="Admin" />
+        <PageHeader title="Music studio" description="Start from lyrics or your own voice, then mix the tracks." backTo="/admin" backLabel="Admin" />
       )}
       {/* Kept while the editor is open, so what was typed isn't lost. */}
       <div hidden={Boolean(open)}>
-        <SongForm onCreated={created} />
+        <div hidden={mode !== 'lyrics'}>
+          <SongForm header={<ModeSwitch mode={mode} onMode={setMode} />} onCreated={created} />
+        </div>
+        <div hidden={mode !== 'vocal'}>
+          <VocalForm header={<ModeSwitch mode={mode} onMode={setMode} />} />
+        </div>
       </div>
       {!open && (
         <section ref={list} className="mt-10 scroll-mt-24">

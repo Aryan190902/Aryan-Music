@@ -7,7 +7,7 @@ import { Slider } from '@/components/ui/slider';
 import { clock } from './options';
 
 /** A player that matches the rest of the site. */
-export default function AudioPlayer({ src, title }) {
+export default function AudioPlayer({ src, title, autoPlay = true }) {
   const audio = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
@@ -16,13 +16,13 @@ export default function AudioPlayer({ src, title }) {
   return (
     <div className="flex items-center gap-3 rounded-full border bg-background py-1.5 pr-2 pl-1.5">
       <audio
-        ref={audio} src={src} autoPlay
+        ref={audio} src={src} autoPlay={autoPlay}
         onPlay={() => setPlaying(true)}
         onPause={() => setPlaying(false)}
         onLoadedMetadata={(e) => setDuration(e.currentTarget.duration)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
       />
-      <Button size="icon" className="size-9" aria-label={playing ? `Pause ${title}` : `Resume ${title}`}
+      <Button type="button" size="icon" className="size-9" aria-label={playing ? `Pause ${title}` : `Resume ${title}`}
         onClick={() => (playing ? audio.current.pause() : audio.current.play())}>
         {playing ? <Pause /> : <Play />}
       </Button>
