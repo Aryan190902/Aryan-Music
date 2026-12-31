@@ -27,6 +27,9 @@ export const LINE_UPS = {
 
 export const VOICES = [['any', 'Let the model choose'], ['female', 'Female'], ['male', 'Male'], ['duet', 'Duet'], ['choir', 'Choir']];
 
+export const KEYS = [['none', 'Not sure'], ...['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].flatMap((note) =>
+  [[`${note} major`, `${note} major`], [`${note} minor`, `${note} minor`]])];
+
 export const LANGUAGES = [
   ['unknown', 'Detect from lyrics'], ['en', 'English'], ['hi', 'Hindi'], ['pa', 'Punjabi'], ['ta', 'Tamil'],
   ['te', 'Telugu'], ['bn', 'Bengali'], ['es', 'Spanish'], ['fr', 'French'],

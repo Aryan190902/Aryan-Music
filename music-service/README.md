@@ -33,11 +33,13 @@ The first deploy builds a large image, and the first song also downloads the mod
 
 ## Instruments for your own vocal
 
-Upload or record 10 seconds to 5 minutes of singing and the model plays each instrument you pick to fit it (ACE-Step's "lego" task, on `acestep-v15-base`). Each instrument is a GPU run of its own, so more instruments cost more. The vocal is stored in the Volume beside the songs.
+Upload or record 10 seconds to 5 minutes of singing and the model plays each instrument you pick to fit it (ACE-Step's "lego" task). One GPU job makes them in turn, rhythm first, and each new part hears your voice plus the parts already made. It uses `acestep-v15-xl-base`, which is larger than the model that splits songs: the first run downloads about 19 GB, and each run costs more. To use the smaller one, change `ARRANGER_MODEL` in `app.py`.
+
+Give a tempo, and record to the click, for parts that keep time better. A key helps too.
 
 After pulling a change to this folder, run `modal deploy app.py` again. Until then the site says the music service is out of date.
 
-This has only been tested with a stand-in model. How well the real one follows a bare voice, and whether a new part comes back without the voice mixed in, are not yet known.
+**Not yet tested on the real model.** ACE-Step's users report that this task drifts in time and can sound poor ([#117](https://github.com/ace-step/ACE-Step-1.5/issues/117), [#369](https://github.com/ace-step/ACE-Step-1.5/issues/369)), so don't expect studio quality.
 
 ## Cost
 

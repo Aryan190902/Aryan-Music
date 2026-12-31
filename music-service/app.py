@@ -5,8 +5,8 @@ Deploy from this folder with:  modal deploy app.py   (setup steps are in README.
 
 The GPU is used by two workers that only run while there is a job:
   Generator  turns lyrics and a description into a song (the fast "turbo" model)
-  Splitter   pulls single instrument tracks out of a song, or plays a new one to fit your own
-             vocal (only ACE-Step's "base" model can do either)
+  Splitter   pulls single instrument tracks out of a song (only ACE-Step's "base" models can)
+  Arranger   plays instruments to fit your own vocal, using the larger "XL" base model
 The web API runs on a CPU and never loads a model.
 """
 
@@ -15,6 +15,9 @@ import modal
 # The ACE-Step version this code was written against.
 ACE_STEP_COMMIT = "2e59c9d00d62c86ddb3d3b779203a20663f001f7"
 ACE_DIR = "/opt/ace-step"
+# The model that plays along to a vocal. XL sounds better than "acestep-v15-base", and each run
+# takes longer and costs more. Change this line to go back.
+ARRANGER_MODEL = "acestep-v15-xl-base"
 
 app = modal.App("aryan-music-studio")
 models = modal.Volume.from_name("ace-step-models", create_if_missing=True)
@@ -95,15 +98,21 @@ class Splitter:
         songs.commit()
 
 
-    @modal.method()
-    def layer(self, source_id: str, name: str, track: str, caption: str):
-        from engine import layer as play
+@app.cls(**{**GPU_SETTINGS, "timeout": 3600})  # several long parts, one after another
+class Arranger:
+    @modal.enter()
+    def load(self):
+        from engine import load_model
 
-        songs.reload()
+        self.model = load_model(ARRANGER_MODEL)
+        models.commit()
+
+    @modal.method()
+    def arrange(self, source_id: str, layers: list[dict], bpm: int | None, key: str):
+        from engine import arrange
+
         job_id = modal.current_function_call_id()
-        play(self.model, f"/songs/{source_id}.mix.mp3", track, caption, f"/songs/{job_id}.{name}.mp3")
-        open(f"/songs/{job_id}.done", "w").close()
-        songs.commit()
+        arrange(self.model, "/songs", source_id, job_id, layers, bpm, key, songs.reload, songs.commit)
 
 
 @app.function(
@@ -129,8 +138,8 @@ class ModalJobs:
     def split(self, source_id: str, tracks: list[str]) -> str:
         return Splitter().split.spawn(source_id, tracks).object_id
 
-    def layer(self, source_id: str, name: str, track: str, caption: str) -> str:
-        return Splitter().layer.spawn(source_id, name, track, caption).object_id
+    def layers(self, source_id: str, layers: list[dict], bpm: int | None, key: str) -> str:
+        return Arranger().arrange.spawn(source_id, layers, bpm, key).object_id
 
     def state(self, job_id: str) -> tuple[str, str | None]:
         try:

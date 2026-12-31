@@ -21,7 +21,7 @@ export default function AddTracks({ taken, busy, onSplit, fromVocal }) {
         <p className="font-semibold">{fromVocal ? 'Add an instrument to your vocal' : 'Split a part out of the song'}</p>
         <p className="mt-1 mb-3 text-xs text-muted-foreground">
           {fromVocal
-            ? 'The model plays each new part to fit your voice.'
+            ? 'Each new part plays along with your voice and the parts already there.'
             : 'The model rebuilds each part from the song, so it is a close match, not an exact split.'}
         </p>
         <div className="flex flex-wrap gap-1.5">

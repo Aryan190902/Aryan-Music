@@ -31,7 +31,7 @@ const handle = (action) => async (req, res) => {
 
 const vocalUpload = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: 60 * 1024 * 1024, files: 1, fields: 5 },
+    limits: { fileSize: 60 * 1024 * 1024, files: 1, fields: 10 },
 }).single('vocal');
 const takeVocal = (req, res, next) => vocalUpload(req, res, (err) => {
     if (!err) return next();
@@ -39,18 +39,14 @@ const takeVocal = (req, res, next) => vocalUpload(req, res, (err) => {
     res.status(tooBig ? 413 : 400).json({ msg: tooBig ? 'That file is over 60 MB' : "Couldn't read the upload" });
 });
 
-// Starts one GPU job per instrument, so each track arrives as soon as it is ready.
+// Asks the service for more instruments. Answers the tracks to show as being made.
 async function addLayers(song, jobId, names) {
-    const tracks = [];
-    for (const name of names) {
-        try {
-            tracks.push({ name, jobId: await music.startLayer(jobId, name, layerCaption(song, name)), status: 'working' });
-        } catch (err) {
-            if (!tracks.length) throw err; // nothing started: report it
-            break; // keep what did start; the rest can be added from the editor
-        }
-    }
-    return tracks;
+    const id = await music.startLayers(jobId, {
+        layers: names.map((name) => ({ name, caption: layerCaption(song, name) })),
+        bpm: song.bpm ?? null,
+        key: song.key ?? '',
+    });
+    return names.map((name) => ({ name, jobId: id, status: 'working' }));
 }
 
 const findSong = async (id) => (mongoose.isValidObjectId(id) ? Song.findById(id) : null);
@@ -65,16 +61,21 @@ async function refresh(song) {
             changed = true;
         }
     }
-    const jobs = new Set(song.tracks.filter((t) => t.status === 'working').map((t) => t.jobId));
-    for (const jobId of jobs) {
-        const { status, error } = await music.status(jobId);
-        if (status === 'working') continue;
-        await Song.updateOne(
-            { _id: song._id },
-            { $set: { 'tracks.$[track].status': status, 'tracks.$[track].error': error } },
-            { arrayFilters: [{ 'track.jobId': jobId }] },
-        );
-        changed = true;
+    const working = song.tracks.filter((t) => t.status === 'working');
+    for (const jobId of new Set(working.map((t) => t.jobId))) {
+        const { status, error, ready = [] } = await music.status(jobId);
+        for (const { name } of working.filter((t) => t.jobId === jobId)) {
+            // A part can be played before its job ends. A vocal's job can also end without one.
+            let next = ready.includes(name) ? 'done' : status;
+            if (next === 'done' && song.source === 'vocal' && !ready.includes(name)) next = 'failed';
+            if (next === 'working') continue;
+            await Song.updateOne(
+                { _id: song._id },
+                { $set: { 'tracks.$[track].status': next, 'tracks.$[track].error': error } },
+                { arrayFilters: [{ 'track.jobId': jobId, 'track.name': name }] },
+            );
+            changed = true;
+        }
     }
     return changed ? Song.findById(song._id) : song;
 }

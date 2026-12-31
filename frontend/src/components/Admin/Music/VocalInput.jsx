@@ -6,19 +6,21 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 import AudioPlayer from './AudioPlayer';
-import { openMicrophone } from './editor/recorder';
+import { openMicrophone, startClick } from './editor/recorder';
 import { clock } from './options';
 
 const LONGEST = 300; // seconds
 const LARGEST = 60 * 1024 * 1024; // five minutes of WAV is about 50 MB
 
-/** Get one vocal, from a file or the microphone. `value` is { blob, name } or null. */
-export default function VocalInput({ value, onChange }) {
+/** Get one vocal, from a file or the microphone. `value` is { blob, name } or null.
+ *  With a tempo (`bpm`), a click plays while recording. */
+export default function VocalInput({ value, onChange, bpm }) {
   const [recording, setRecording] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [over, setOver] = useState(false);
   const [src, setSrc] = useState('');
   const mic = useRef(null);
+  const click = useRef(null);
   const file = useRef(null);
   const alive = useRef(true);
 
@@ -34,6 +36,7 @@ export default function VocalInput({ value, onChange }) {
     return () => {
       alive.current = false;
       mic.current?.cancel();
+      click.current?.();
     };
   }, []);
 
@@ -62,6 +65,7 @@ export default function VocalInput({ value, onChange }) {
       if (!alive.current) return microphone.cancel();
       mic.current = microphone;
       microphone.start();
+      click.current = bpm >= 40 && bpm <= 240 ? startClick(bpm) : null;
       setSeconds(0);
       setRecording(true);
     } catch {
@@ -73,6 +77,8 @@ export default function VocalInput({ value, onChange }) {
     const recorder = mic.current;
     if (!recorder) return;
     mic.current = null;
+    click.current?.();
+    click.current = null;
     setRecording(false);
     onChange({ blob: await recorder.stop(), name: 'My recording' });
   }

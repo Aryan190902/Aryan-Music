@@ -8,6 +8,26 @@ const INSTRUMENTS = ['piano', 'acoustic guitar', 'electric guitar', 'bass guitar
 const slug = (instrument) => instrument.replaceAll(' ', '_');
 const INSTRUMENT_TRACKS = INSTRUMENTS.map(slug);
 const MOST_INSTRUMENTS = 6; // each one is a GPU run of its own
+const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const KEYS = NOTES.flatMap((note) => [`${note} major`, `${note} minor`]);
+
+// How each instrument should play around a voice. The model does better with a description.
+const SOUNDS = {
+    drums: 'acoustic drum kit playing a steady groove with kick and snare',
+    tabla: 'tabla playing a steady taal',
+    dholak: 'dholak playing a steady folk rhythm',
+    bass_guitar: 'electric bass guitar playing simple root notes on the beat',
+    acoustic_guitar: 'acoustic guitar strumming chords',
+    electric_guitar: 'clean electric guitar playing chords',
+    piano: 'piano playing soft chords',
+    harmonium: 'harmonium holding chords',
+    synth: 'warm synth pad holding chords',
+    strings: 'string section playing long chords',
+    violin: 'solo violin playing gentle fills between the vocal lines',
+    sitar: 'sitar playing gentle fills between the vocal lines',
+    flute: 'flute playing gentle fills between the vocal lines',
+    saxophone: 'saxophone playing gentle fills between the vocal lines',
+};
 
 const VOICES = {
     any: '',
@@ -72,13 +92,20 @@ function readVocal(body = {}) {
         voice: 'any',
         instrumental: false,
     };
+    if (body.bpm) {
+        const bpm = Number(body.bpm);
+        if (!Number.isInteger(bpm) || bpm < 40 || bpm > 240) return { error: 'Choose a tempo from 40 to 240' };
+        song.bpm = bpm;
+    }
+    if (KEYS.includes(body.key)) song.key = body.key;
     song.caption = [song.genre, instruments.join(', '), song.description].filter(Boolean).join(', ').slice(0, 512);
     return { song };
 }
 
 // What ACE-Step is told about one added instrument.
-const layerCaption = (song, track) =>
-    [track.replaceAll('_', ' '), song.genre, song.description].filter(Boolean).join(', ').slice(0, 512);
+const layerCaption = (song, track) => [
+    SOUNDS[track], song.genre, song.description, 'in time and in key with the singer, clean studio recording',
+].filter(Boolean).join(', ').slice(0, 512);
 
 const TAKE_ID = /^take-[a-z0-9]{4,20}$/;
 const clamp = (value, low, high, fallback) =>

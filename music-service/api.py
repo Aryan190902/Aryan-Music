@@ -5,7 +5,7 @@
   GET    /jobs/{id}                   working, done or failed
   GET    /jobs/{id}/audio/{name}      name is "mix", a track name or a recording id
   POST   /vocals                      store your own singing as a new song (converted to MP3)
-  POST   /jobs/{id}/layers            play one instrument to fit that song
+  POST   /jobs/{id}/layers            play instruments to fit that song, one after another
   PUT    /jobs/{id}/takes/{take}      store a microphone recording made in the editor
   DELETE /jobs/{id}/takes/{take}      remove one
   DELETE /jobs/{id}                   delete that job's audio
@@ -29,10 +29,11 @@ from pydantic import BaseModel, Field
 TRACKS = ("vocals", "backing_vocals", "drums", "percussion", "bass", "guitar",
           "keyboard", "strings", "synth", "brass", "woodwinds", "fx")
 # The instruments that can be played to a vocal, and the ACE-Step track each one comes under.
+# The order is the order they are made in: rhythm first, so that everything later can hear a beat.
 INSTRUMENTS = {
-    "piano": "keyboard", "harmonium": "keyboard", "acoustic_guitar": "guitar", "electric_guitar": "guitar",
-    "bass_guitar": "bass", "drums": "drums", "tabla": "percussion", "dholak": "percussion",
-    "sitar": "strings", "violin": "strings", "strings": "strings", "synth": "synth",
+    "drums": "drums", "tabla": "percussion", "dholak": "percussion", "bass_guitar": "bass",
+    "acoustic_guitar": "guitar", "electric_guitar": "guitar", "piano": "keyboard", "harmonium": "keyboard",
+    "synth": "synth", "strings": "strings", "violin": "strings", "sitar": "strings",
     "flute": "woodwinds", "saxophone": "woodwinds",
 }
 # "fc-" is a Modal call; "vc-" is an uploaded vocal.
@@ -57,9 +58,15 @@ class TrackRequest(BaseModel):
     tracks: list[str] = Field(min_length=1, max_length=len(TRACKS))
 
 
-class LayerRequest(BaseModel):
+class Layer(BaseModel):
     name: str
     caption: str = Field(min_length=1, max_length=512)
+
+
+class LayersRequest(BaseModel):
+    layers: list[Layer] = Field(min_length=1, max_length=len(INSTRUMENTS))
+    bpm: int | None = Field(default=None, ge=40, le=240)
+    key: str = Field(default="", pattern=r"^([A-G]#? (major|minor))?$")
 
 
 def audio_format(data: bytes) -> str | None:
@@ -82,19 +89,34 @@ def audio_format(data: bytes) -> str | None:
     return None
 
 
-def to_mp3(source: str, kind: str, target: str) -> float:
-    """Converts the upload and returns its length in seconds."""
+def ffmpeg(*arguments: str) -> str:
+    """Runs ffmpeg and returns what it reported."""
+    run = subprocess.run(["ffmpeg", "-nostdin", "-hide_banner", *arguments], check=True, capture_output=True, timeout=120)
+    return run.stderr.decode(errors="replace")
+
+
+def prepare_vocal(source: str, kind: str, playback: str, model_input: str) -> float:
+    """Writes the MP3 the site plays and the lossless copy the model hears, both brought up to
+    the same level. Returns the length in seconds."""
     try:
-        subprocess.run(
-            ["ffmpeg", "-nostdin", "-v", "error", "-f", kind, "-i", source, "-map", "0:a:0",
-             "-t", str(VOCAL_SECONDS[1] + 1), "-ac", "2", "-ar", "48000", "-b:a", "256k", target],
-            check=True, capture_output=True, timeout=120,
+        decoded = f"{model_input}.raw.wav"
+        report = ffmpeg(
+            "-f", kind, "-i", source, "-map", "0:a:0", "-t", str(VOCAL_SECONDS[1] + 1),
+            "-af", "volumedetect", "-ac", "2", "-ar", "48000", decoded,
         )
+        peak = re.search(r"max_volume: (-?[\d.]+) dB", report)
         probe = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", target],
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", decoded],
             check=True, capture_output=True, timeout=30,
         )
-        return float(probe.stdout)
+        seconds = float(probe.stdout)
+        if not peak or float(peak.group(1)) < -60:
+            raise HTTPException(422, "That recording is silent. Check your microphone.")
+        # A phone or a raw microphone records quietly, and a quiet voice is easy for the model to miss.
+        gain = f"volume={min(-1 - float(peak.group(1)), 30):.1f}dB"
+        ffmpeg("-i", decoded, "-af", gain, "-b:a", "256k", playback)
+        ffmpeg("-i", decoded, "-af", gain, model_input)
+        return seconds
     except (subprocess.SubprocessError, ValueError):
         raise HTTPException(422, "That file couldn't be read as audio")
 
@@ -138,15 +160,22 @@ def create_api(jobs, folder: str) -> FastAPI:
             raise HTTPException(409, "That song is not ready")
         return {"id": jobs.split(job_id, list(dict.fromkeys(request.tracks)))}
 
+    def parts(job_id: str) -> list[str]:
+        """The tracks of a job that can already be played."""
+        with files:
+            jobs.refresh()
+            found = glob(os.path.join(folder, f"{job_id}.*.mp3"))
+        return sorted(name for path in found if (name := path.split(".")[-2]) != "mix")
+
     @api.get("/jobs/{job_id}")
     def job_status(job_id: str) -> dict:
         # The files outlast Modal's record of the call, so look for them first.
-        if finished(check(job_id)):
-            return {"status": "done", "error": None}
-        status, error = jobs.state(job_id)
-        if status == "done":  # it finished between the two looks
-            status = "done" if finished(job_id) else "working"
-        return {"status": status, "error": error}
+        status, error = "done", None
+        if not finished(check(job_id)):
+            status, error = jobs.state(job_id)
+            if status == "done":  # it finished between the two looks
+                status = "done" if finished(job_id) else "working"
+        return {"status": status, "error": error, "ready": parts(job_id)}
 
     @api.get("/jobs/{job_id}/audio/{name}")
     def audio(job_id: str, name: str) -> Response:
@@ -169,16 +198,17 @@ def create_api(jobs, folder: str) -> FastAPI:
             raise HTTPException(422, "That file couldn't be read as audio")
         job_id = f"vc-{uuid.uuid4().hex}"
         with tempfile.TemporaryDirectory() as work:  # outside the Volume, so reloads aren't blocked
-            source, target = os.path.join(work, "upload"), os.path.join(work, "vocal.mp3")
+            source, playback, model_input = (os.path.join(work, name) for name in ("upload", "vocal.mp3", "vocal.flac"))
             with open(source, "wb") as upload:
                 upload.write(data)
-            seconds = to_mp3(source, kind, target)
+            seconds = prepare_vocal(source, kind, playback, model_input)
             if seconds < VOCAL_SECONDS[0]:
                 raise HTTPException(422, "Sing for at least 10 seconds")
             if seconds > VOCAL_SECONDS[1] + 0.5:
                 raise HTTPException(422, "That is longer than 5 minutes")
             with files:
-                shutil.move(target, os.path.join(folder, f"{job_id}.mix.mp3"))
+                shutil.move(playback, os.path.join(folder, f"{job_id}.mix.mp3"))
+                shutil.move(model_input, os.path.join(folder, f"{job_id}.vocal.flac"))
                 open(os.path.join(folder, f"{job_id}.done"), "w").close()
                 jobs.save()
         return {"id": job_id, "seconds": round(seconds)}
@@ -193,12 +223,15 @@ def create_api(jobs, folder: str) -> FastAPI:
         return await run_in_threadpool(store_vocal, bytes(data))
 
     @api.post("/jobs/{job_id}/layers", status_code=202)
-    def start_layer(job_id: str, request: LayerRequest) -> dict:
-        if request.name not in INSTRUMENTS:
+    def start_layers(job_id: str, request: LayersRequest) -> dict:
+        wanted = {layer.name: layer.caption for layer in request.layers}
+        if not set(wanted) <= set(INSTRUMENTS):
             raise HTTPException(422, "Unknown instrument")
         if not finished(check(job_id)):
             raise HTTPException(409, "That song is not ready")
-        return {"id": jobs.layer(job_id, request.name, INSTRUMENTS[request.name], request.caption)}
+        layers = [{"name": name, "track": track, "caption": wanted[name]}
+                  for name, track in INSTRUMENTS.items() if name in wanted]
+        return {"id": jobs.layers(job_id, layers, request.bpm, request.key)}
 
     def check_take(job_id: str, take_id: str) -> None:
         check(job_id)

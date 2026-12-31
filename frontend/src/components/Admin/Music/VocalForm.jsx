@@ -10,7 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
 import api from '@/lib/api';
 
-import { GENRES, INSTRUMENTS, LINE_UPS } from './options';
+import { GENRES, INSTRUMENTS, KEYS, LINE_UPS } from './options';
 import VocalInput from './VocalInput';
 
 const EXTENSION = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' };
@@ -23,6 +23,8 @@ export default function VocalForm({ header, onCreated }) {
   const [picked, setPicked] = useState(false);
   const [description, setDescription] = useState('');
   const [title, setTitle] = useState('');
+  const [bpm, setBpm] = useState('');
+  const [key, setKey] = useState('none');
   const [busy, setBusy] = useState(false);
 
   const chooseGenre = (next) => {
@@ -44,6 +46,8 @@ export default function VocalForm({ header, onCreated }) {
     data.append('title', title || (name === 'My recording' ? '' : name.replace(/\.[^.]+$/, '')));
     data.append('genre', genre === 'none' ? '' : genre);
     data.append('description', description);
+    data.append('bpm', bpm);
+    data.append('key', key);
     data.append('instruments', JSON.stringify(instruments));
     data.append('vocal', blob, fileName);
     setBusy(true);
@@ -65,13 +69,20 @@ export default function VocalForm({ header, onCreated }) {
       <CardContent>
         <form onSubmit={submit} className="grid gap-5 sm:grid-cols-2">
           <div className="sm:col-span-2">{header}</div>
+          <Field label="Tempo (BPM)" hint="Gives you a click to record to. Wear headphones. Steady singing keeps parts in time." className="content-start">
+            {(id) => (
+              <Input id={id} type="number" inputMode="numeric" min={40} max={240} placeholder="e.g. 90" value={bpm}
+                onChange={(e) => setBpm(e.target.value)} />
+            )}
+          </Field>
+          <SelectField label="Key" value={key} onChange={setKey} options={KEYS} className="content-start" />
           <div className="grid gap-2 sm:col-span-2">
             <span className="text-sm font-semibold">Your vocal</span>
-            <VocalInput value={vocal} onChange={setVocal} />
+            <VocalInput value={vocal} onChange={setVocal} bpm={Number(bpm)} />
           </div>
           <fieldset className="sm:col-span-2">
             <legend className="mb-1 text-sm font-semibold">Instruments to add</legend>
-            <p className="mb-2 text-xs text-muted-foreground">Each one comes back as its own track, played to fit your voice.</p>
+            <p className="mb-2 text-xs text-muted-foreground">Each comes back as its own track. Rhythm is made first and the rest play along, so pick drums, tabla or dholak.</p>
             <div className="flex flex-wrap gap-2">
               {INSTRUMENTS.map((name) => (
                 <Toggle key={name} className="capitalize" pressed={instruments.includes(name)} onPressedChange={() => toggle(name)}>
@@ -84,7 +95,7 @@ export default function VocalForm({ header, onCreated }) {
           <Field label="Title (optional)" className="content-start">
             {(id) => <Input id={id} maxLength={100} value={title} onChange={(e) => setTitle(e.target.value)} />}
           </Field>
-          <Field label="Anything else" hint="Mood, tempo, how it should build." className="content-start sm:col-span-2">
+          <Field label="Anything else" hint="Mood, style, how it should build." className="content-start sm:col-span-2">
             {(id) => <Input id={id} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />}
           </Field>
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">

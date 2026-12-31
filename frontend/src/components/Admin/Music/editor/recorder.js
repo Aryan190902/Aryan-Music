@@ -26,3 +26,30 @@ export async function openMicrophone() {
     },
   };
 }
+
+/** A metronome to sing to, louder on every fourth beat. Returns a function that stops it. */
+export function startClick(bpm) {
+  const context = new AudioContext();
+  const beat = 60 / bpm;
+  let count = 0;
+  let next = context.currentTime + 0.05;
+  // Clicks are booked a little ahead on the audio clock, which keeps them steady.
+  const book = () => {
+    for (; next < context.currentTime + 0.3; next += beat, count += 1) {
+      const tone = context.createOscillator();
+      const level = context.createGain();
+      tone.frequency.value = count % 4 ? 1000 : 1500;
+      level.gain.setValueAtTime(count % 4 ? 0.25 : 0.45, next);
+      level.gain.exponentialRampToValueAtTime(0.001, next + 0.05);
+      tone.connect(level).connect(context.destination);
+      tone.start(next);
+      tone.stop(next + 0.06);
+    }
+  };
+  book();
+  const timer = setInterval(book, 50);
+  return () => {
+    clearInterval(timer);
+    void context.close();
+  };
+}

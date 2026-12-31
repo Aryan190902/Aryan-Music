@@ -21,6 +21,8 @@ const songSchema = new mongoose.Schema({
     instrumental: Boolean,
     language: String,
     seconds: Number,
+    bpm: Number, // tempo and key, if the admin gave them for their vocal
+    key: String,
     caption: String,
     jobId: { type: String, required: true },
     status: { type: String, enum: ['working', 'done', 'failed'], default: 'working' },
