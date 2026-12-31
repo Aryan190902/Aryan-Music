@@ -61,10 +61,8 @@ export default function Editor({ song, onSong }) {
   const suggested = partsOf(song);
   const missing = suggested.filter((part) => !['done', 'working'].includes(taken.get(part.name)));
 
-  // With your own vocal, a track is called by the instrument you asked for, not the model's family name.
-  const asked = fromVocal ? Object.fromEntries(suggested.map((p) => [p.name, p.detail.charAt(0).toUpperCase() + p.detail.slice(1)])) : {};
   const labelOf = (name) =>
-    takes.find((t) => t.id === name)?.name ?? (fromVocal && name === 'mix' ? 'Your vocal' : asked[name] ?? trackLabel(name));
+    takes.find((t) => t.id === name)?.name ?? (fromVocal && name === 'mix' ? 'Your vocal' : trackLabel(name));
   // Once there are separate parts, the full song starts muted so nothing plays twice. A vocal
   // of your own is not part of the added instruments, so it stays on.
   const settingsFor = (name) => ({ ...DEFAULTS, mute: name === 'mix' && !fromVocal && stems.length > 0, ...changes[name] });
@@ -506,7 +504,7 @@ export default function Editor({ song, onSong }) {
             {pending.map((name) => (
               <div key={name} className={cn(ROW, 'h-16')}>
                 <div className={cn(STRIP, 'flex items-center gap-2 px-3 text-[13px] font-semibold')}>
-                  <Loader2 className="size-3.5 animate-spin" /> {labelOf(name)}
+                  <Loader2 className="size-3.5 animate-spin" /> {trackLabel(name)}
                 </div>
                 <div style={grid}>
                   <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/55">{fromVocal ? 'Being played to fit your vocal…' : 'Being split from the song…'}</p>
@@ -527,7 +525,7 @@ export default function Editor({ song, onSong }) {
                   </Button>
                 </div>
                 <div style={grid}>
-                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/40">{fromVocal ? 'Not added yet' : 'Not split from the song yet'}</p>
+                  <p className="sticky left-(--strip) flex h-full w-fit items-center px-3 text-xs text-white/40">{taken.get(part.name) === 'failed' ? "That didn't work. Try again." : fromVocal ? 'Not added yet' : 'Not split from the song yet'}</p>
                 </div>
               </div>
             ))}

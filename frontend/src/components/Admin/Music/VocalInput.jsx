@@ -10,7 +10,7 @@ import { openMicrophone } from './editor/recorder';
 import { clock } from './options';
 
 const LONGEST = 300; // seconds
-const LARGEST = 30 * 1024 * 1024;
+const LARGEST = 60 * 1024 * 1024; // five minutes of WAV is about 50 MB
 
 /** Get one vocal, from a file or the microphone. `value` is { blob, name } or null. */
 export default function VocalInput({ value, onChange }) {
@@ -51,7 +51,7 @@ export default function VocalInput({ value, onChange }) {
   function take(chosen) {
     if (!chosen) return;
     if (!chosen.type.startsWith('audio/')) return toast.error('Choose an audio file');
-    if (chosen.size > LARGEST) return toast.error('That file is over 30 MB');
+    if (chosen.size > LARGEST) return toast.error('That file is over 60 MB');
     onChange({ blob: chosen, name: chosen.name });
   }
 
@@ -120,7 +120,7 @@ export default function VocalInput({ value, onChange }) {
         <Button type="button" onClick={record}><Mic /> Record now</Button>
       </div>
       <p className="text-xs text-muted-foreground">
-        Or drop a file here. Up to 5 minutes. A voice with no music behind it works best.
+        Or drop a file here. 10 seconds to 5 minutes. A voice with no music behind it works best.
       </p>
       <input ref={file} type="file" accept="audio/*" hidden onChange={(e) => {
         take(e.target.files[0]);

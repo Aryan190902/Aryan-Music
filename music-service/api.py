@@ -4,6 +4,8 @@
   POST   /jobs/{id}/tracks            split tracks out of a finished song
   GET    /jobs/{id}                   working, done or failed
   GET    /jobs/{id}/audio/{name}      name is "mix", a track name or a recording id
+  POST   /vocals                      store your own singing as a new song (converted to MP3)
+  POST   /jobs/{id}/layers            play one instrument to fit that song
   PUT    /jobs/{id}/takes/{take}      store a microphone recording made in the editor
   DELETE /jobs/{id}/takes/{take}      remove one
   DELETE /jobs/{id}                   delete that job's audio
@@ -12,7 +14,11 @@
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import tempfile
 import threading
+import uuid
 from glob import glob
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -22,7 +28,17 @@ from pydantic import BaseModel, Field
 # The track names ACE-Step knows.
 TRACKS = ("vocals", "backing_vocals", "drums", "percussion", "bass", "guitar",
           "keyboard", "strings", "synth", "brass", "woodwinds", "fx")
-JOB_ID = re.compile(r"fc-[A-Za-z0-9]+")
+# The instruments that can be played to a vocal, and the ACE-Step track each one comes under.
+INSTRUMENTS = {
+    "piano": "keyboard", "harmonium": "keyboard", "acoustic_guitar": "guitar", "electric_guitar": "guitar",
+    "bass_guitar": "bass", "drums": "drums", "tabla": "percussion", "dholak": "percussion",
+    "sitar": "strings", "violin": "strings", "strings": "strings", "synth": "synth",
+    "flute": "woodwinds", "saxophone": "woodwinds",
+}
+# "fc-" is a Modal call; "vc-" is an uploaded vocal.
+JOB_ID = re.compile(r"(fc|vc)-[A-Za-z0-9]+")
+MAX_VOCAL = 60 * 1024 * 1024
+VOCAL_SECONDS = (10, 300)
 TAKE_ID = re.compile(r"take-[a-z0-9]{4,20}")
 # What browsers record, and the file ending used to remember it.
 RECORDINGS = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg", "audio/wav": "wav"}
@@ -39,6 +55,48 @@ class SongRequest(BaseModel):
 
 class TrackRequest(BaseModel):
     tracks: list[str] = Field(min_length=1, max_length=len(TRACKS))
+
+
+class LayerRequest(BaseModel):
+    name: str
+    caption: str = Field(min_length=1, max_length=512)
+
+
+def audio_format(data: bytes) -> str | None:
+    """What the upload really is, from its first bytes. ffmpeg is then told exactly that, so a
+    file that is really a playlist can't make it open other files or addresses."""
+    if data[:4] == b"\x1aE\xdf\xa3":
+        return "matroska"  # WebM, which most browsers record
+    if data[:4] == b"OggS":
+        return "ogg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        return "wav"
+    if data[4:8] == b"ftyp":
+        return "mov"  # MP4 and M4A
+    if data[:4] == b"fLaC":
+        return "flac"
+    if len(data) > 1 and data[0] == 0xFF and data[1] & 0xF6 == 0xF0:
+        return "aac"
+    if data[:3] == b"ID3" or (len(data) > 1 and data[0] == 0xFF and data[1] & 0xE0 == 0xE0):
+        return "mp3"
+    return None
+
+
+def to_mp3(source: str, kind: str, target: str) -> float:
+    """Converts the upload and returns its length in seconds."""
+    try:
+        subprocess.run(
+            ["ffmpeg", "-nostdin", "-v", "error", "-f", kind, "-i", source, "-map", "0:a:0",
+             "-t", str(VOCAL_SECONDS[1] + 1), "-ac", "2", "-ar", "48000", "-b:a", "256k", target],
+            check=True, capture_output=True, timeout=120,
+        )
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", target],
+            check=True, capture_output=True, timeout=30,
+        )
+        return float(probe.stdout)
+    except (subprocess.SubprocessError, ValueError):
+        raise HTTPException(422, "That file couldn't be read as audio")
 
 
 def create_api(jobs, folder: str) -> FastAPI:
@@ -93,7 +151,7 @@ def create_api(jobs, folder: str) -> FastAPI:
     @api.get("/jobs/{job_id}/audio/{name}")
     def audio(job_id: str, name: str) -> Response:
         take = TAKE_ID.fullmatch(name)
-        if not take and name != "mix" and name not in TRACKS:
+        if not take and name != "mix" and name not in TRACKS and name not in INSTRUMENTS:
             raise HTTPException(404, "No such track")
         check(job_id)
         with files:
@@ -104,6 +162,43 @@ def create_api(jobs, folder: str) -> FastAPI:
                     with open(path, "rb") as song:
                         return Response(song.read(), media_type=kind)
         raise HTTPException(404, "Not ready")
+
+    def store_vocal(data: bytes) -> dict:
+        kind = audio_format(data)
+        if not kind:
+            raise HTTPException(422, "That file couldn't be read as audio")
+        job_id = f"vc-{uuid.uuid4().hex}"
+        with tempfile.TemporaryDirectory() as work:  # outside the Volume, so reloads aren't blocked
+            source, target = os.path.join(work, "upload"), os.path.join(work, "vocal.mp3")
+            with open(source, "wb") as upload:
+                upload.write(data)
+            seconds = to_mp3(source, kind, target)
+            if seconds < VOCAL_SECONDS[0]:
+                raise HTTPException(422, "Sing for at least 10 seconds")
+            if seconds > VOCAL_SECONDS[1] + 0.5:
+                raise HTTPException(422, "That is longer than 5 minutes")
+            with files:
+                shutil.move(target, os.path.join(folder, f"{job_id}.mix.mp3"))
+                open(os.path.join(folder, f"{job_id}.done"), "w").close()
+                jobs.save()
+        return {"id": job_id, "seconds": round(seconds)}
+
+    @api.post("/vocals", status_code=201)
+    async def upload_vocal(request: Request) -> dict:
+        data = bytearray()
+        async for chunk in request.stream():
+            data += chunk
+            if len(data) > MAX_VOCAL:
+                raise HTTPException(413, "That file is too big")
+        return await run_in_threadpool(store_vocal, bytes(data))
+
+    @api.post("/jobs/{job_id}/layers", status_code=202)
+    def start_layer(job_id: str, request: LayerRequest) -> dict:
+        if request.name not in INSTRUMENTS:
+            raise HTTPException(422, "Unknown instrument")
+        if not finished(check(job_id)):
+            raise HTTPException(409, "That song is not ready")
+        return {"id": jobs.layer(job_id, request.name, INSTRUMENTS[request.name], request.caption)}
 
     def check_take(job_id: str, take_id: str) -> None:
         check(job_id)

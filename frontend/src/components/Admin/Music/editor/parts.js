@@ -1,4 +1,4 @@
-import { trackLabel } from '../options';
+import { instrumentTrack, trackLabel } from '../options';
 
 // Which of ACE-Step's track names each instrument on the song form comes under.
 const PART_OF = {
@@ -9,9 +9,13 @@ const PART_OF = {
 
 /** The vocals and instruments this song was asked for, as { name, detail }. */
 export function partsOf(song) {
+  // With your own vocal, every instrument you asked for is a track of its own.
+  if (song.source === 'vocal') {
+    return (song.instruments ?? []).map(instrumentTrack).map((name) => ({ name, detail: '', label: trackLabel(name) }));
+  }
   const parts = new Map();
   const add = (name, detail) => parts.set(name, [...(parts.get(name) ?? []), detail]);
-  if (!song.instrumental && song.source !== 'vocal') {
+  if (!song.instrumental) {
     add('vocals', song.voice && song.voice !== 'any' ? song.voice : 'lead');
     if (song.voice === 'duet' || song.voice === 'choir') add('backing_vocals', song.voice);
   }

@@ -5,7 +5,8 @@ Deploy from this folder with:  modal deploy app.py   (setup steps are in README.
 
 The GPU is used by two workers that only run while there is a job:
   Generator  turns lyrics and a description into a song (the fast "turbo" model)
-  Splitter   pulls single instrument tracks out of a song (only ACE-Step's "base" model can)
+  Splitter   pulls single instrument tracks out of a song, or plays a new one to fit your own
+             vocal (only ACE-Step's "base" model can do either)
 The web API runs on a CPU and never loads a model.
 """
 
@@ -38,6 +39,7 @@ gpu_image = (
 
 web_image = (
     modal.Image.debian_slim(python_version="3.11")
+    .apt_install("ffmpeg")  # to convert uploaded vocals
     .pip_install("fastapi[standard]>=0.115")
     .add_local_python_source("api")
 )
@@ -93,6 +95,17 @@ class Splitter:
         songs.commit()
 
 
+    @modal.method()
+    def layer(self, source_id: str, name: str, track: str, caption: str):
+        from engine import layer as play
+
+        songs.reload()
+        job_id = modal.current_function_call_id()
+        play(self.model, f"/songs/{source_id}.mix.mp3", track, caption, f"/songs/{job_id}.{name}.mp3")
+        open(f"/songs/{job_id}.done", "w").close()
+        songs.commit()
+
+
 @app.function(
     image=web_image,
     volumes={"/songs": songs},
@@ -115,6 +128,9 @@ class ModalJobs:
 
     def split(self, source_id: str, tracks: list[str]) -> str:
         return Splitter().split.spawn(source_id, tracks).object_id
+
+    def layer(self, source_id: str, name: str, track: str, caption: str) -> str:
+        return Splitter().layer.spawn(source_id, name, track, caption).object_id
 
     def state(self, job_id: str) -> tuple[str, str | None]:
         try:

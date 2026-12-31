@@ -8,18 +8,22 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Toggle } from '@/components/ui/toggle';
+import api from '@/lib/api';
 
 import { GENRES, INSTRUMENTS, LINE_UPS } from './options';
 import VocalInput from './VocalInput';
 
+const EXTENSION = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' };
+
 /** Start from your own singing and have instruments played around it. */
-export default function VocalForm({ header }) {
+export default function VocalForm({ header, onCreated }) {
   const [vocal, setVocal] = useState(null);
   const [genre, setGenre] = useState('pop');
   const [instruments, setInstruments] = useState(LINE_UPS.pop);
   const [picked, setPicked] = useState(false);
   const [description, setDescription] = useState('');
   const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
 
   const chooseGenre = (next) => {
     setGenre(next);
@@ -31,9 +35,29 @@ export default function VocalForm({ header }) {
   };
   const count = instruments.length;
 
-  function submit(event) {
+  async function submit(event) {
     event.preventDefault();
-    toast.info("This part isn't connected to the model yet"); // design only, for now
+    const { blob, name } = vocal;
+    const fileName = name.includes('.') ? name : `recording.${EXTENSION[blob.type] ?? 'webm'}`;
+    const data = new FormData();
+    // The fields go first, so the server has them however it reads the upload.
+    data.append('title', title || (name === 'My recording' ? '' : name.replace(/\.[^.]+$/, '')));
+    data.append('genre', genre === 'none' ? '' : genre);
+    data.append('description', description);
+    data.append('instruments', JSON.stringify(instruments));
+    data.append('vocal', blob, fileName);
+    setBusy(true);
+    try {
+      const reply = await api.post('/api/music/vocals', data);
+      toast.success('Adding your instruments. The first one after a break takes longer.');
+      setVocal(null);
+      setTitle('');
+      onCreated(reply.data.song);
+    } catch (error) {
+      toast.error(error.response?.data?.msg ?? "Couldn't send your vocal");
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -65,8 +89,8 @@ export default function VocalForm({ header }) {
           </Field>
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
             <p className="text-xs text-muted-foreground">More instruments take longer and cost more.</p>
-            <Button type="submit" disabled={!vocal || !count}>
-              <Wand2 /> {count ? `Add ${count} instrument${count > 1 ? 's' : ''}` : 'Choose instruments'}
+            <Button type="submit" disabled={!vocal || !count || busy}>
+              <Wand2 /> {busy ? 'Sending…' : count ? `Add ${count} instrument${count > 1 ? 's' : ''}` : 'Choose instruments'}
             </Button>
           </div>
         </form>

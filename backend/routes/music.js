@@ -2,11 +2,15 @@
 const express = require('express');
 const { Router } = express;
 const mongoose = require('mongoose');
+const multer = require('multer');
 const authMiddleware = require('../middleware/auth');
 const roleMiddleware = require('../middleware/role');
 const Song = require('../models/Song');
 const music = require('../services/music');
-const { TRACKS, TAKE_ID, readSong, readMix, readClips } = require('../services/songOptions');
+const {
+    TRACKS, INSTRUMENT_TRACKS, MOST_INSTRUMENTS, slug, TAKE_ID,
+    readSong, readVocal, layerCaption, readMix, readClips,
+} = require('../services/songOptions');
 
 const router = Router();
 router.use(authMiddleware, roleMiddleware(['Admin']));
@@ -24,6 +28,30 @@ const handle = (action) => async (req, res) => {
         res.status(500).json({ msg: 'Server error' });
     }
 };
+
+const vocalUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 60 * 1024 * 1024, files: 1, fields: 5 },
+}).single('vocal');
+const takeVocal = (req, res, next) => vocalUpload(req, res, (err) => {
+    if (!err) return next();
+    const tooBig = err.code === 'LIMIT_FILE_SIZE';
+    res.status(tooBig ? 413 : 400).json({ msg: tooBig ? 'That file is over 60 MB' : "Couldn't read the upload" });
+});
+
+// Starts one GPU job per instrument, so each track arrives as soon as it is ready.
+async function addLayers(song, jobId, names) {
+    const tracks = [];
+    for (const name of names) {
+        try {
+            tracks.push({ name, jobId: await music.startLayer(jobId, name, layerCaption(song, name)), status: 'working' });
+        } catch (err) {
+            if (!tracks.length) throw err; // nothing started: report it
+            break; // keep what did start; the rest can be added from the editor
+        }
+    }
+    return tracks;
+}
 
 const findSong = async (id) => (mongoose.isValidObjectId(id) ? Song.findById(id) : null);
 
@@ -71,22 +99,57 @@ router.post('/songs', handle(async (req, res) => {
     res.status(201).json({ song: await Song.create({ ...song, jobId }) });
 }));
 
+// Your own singing (a file or a recording) plus the instruments to play to it.
+router.post('/vocals', takeVocal, handle(async (req, res) => {
+    const { song, error } = readVocal(req.body);
+    if (error) return res.status(400).json({ msg: error });
+    if (!req.file?.size) return res.status(400).json({ msg: 'Add your vocal first' });
+    let vocal;
+    try {
+        vocal = await music.startVocal(req.file.buffer, req.file.mimetype);
+    } catch (err) {
+        const status = err.response?.status;
+        if (status === 422 || status === 413) return res.status(status).json({ msg: err.response.data.detail });
+        if (status === 404) {
+            return res.status(503).json({ msg: 'The music service is out of date. Deploy it again.' });
+        }
+        throw err;
+    }
+    let tracks;
+    try {
+        tracks = await addLayers(song, vocal.id, song.instruments.map(slug));
+    } catch (err) {
+        await music.remove(vocal.id).catch(() => {}); // don't leave a vocal that no song points to
+        throw err;
+    }
+    const saved = await Song.create({ ...song, seconds: vocal.seconds, jobId: vocal.id, status: 'done', tracks });
+    res.status(201).json({ song: saved });
+}));
+
 router.post('/songs/:id/tracks', handle(async (req, res) => {
     const song = await findSong(req.params.id);
     if (!song) return res.status(404).json({ msg: 'Not found' });
     if (song.status !== 'done') return res.status(409).json({ msg: 'The song is not ready yet' });
-    const asked = Array.isArray(req.body.tracks) ? req.body.tracks.filter((t) => TRACKS.includes(t)) : [];
+    const vocal = song.source === 'vocal';
+    const allowed = vocal ? INSTRUMENT_TRACKS : TRACKS;
+    const asked = Array.isArray(req.body.tracks) ? req.body.tracks.filter((t) => allowed.includes(t)) : [];
     const have = new Set(song.tracks.filter((t) => t.status !== 'failed').map((t) => t.name));
     const wanted = [...new Set(asked)].filter((name) => !have.has(name));
     if (!asked.length) return res.status(400).json({ msg: 'Pick at least one track' });
     if (!wanted.length) return res.json({ song });
 
-    const jobId = await music.startTracks(song.jobId, wanted);
-    await Song.updateOne({ _id: song._id }, { $pull: { tracks: { name: { $in: wanted } } } });
-    await Song.updateOne(
-        { _id: song._id },
-        { $push: { tracks: { $each: wanted.map((name) => ({ name, jobId, status: 'working' })) } } },
-    );
+    let tracks;
+    if (vocal) {
+        if (wanted.length > MOST_INSTRUMENTS) {
+            return res.status(400).json({ msg: `Add up to ${MOST_INSTRUMENTS} instruments at a time` });
+        }
+        tracks = await addLayers(song, song.jobId, wanted);
+    } else {
+        const jobId = await music.startTracks(song.jobId, wanted);
+        tracks = wanted.map((name) => ({ name, jobId, status: 'working' }));
+    }
+    await Song.updateOne({ _id: song._id }, { $pull: { tracks: { name: { $in: tracks.map((t) => t.name) } } } });
+    await Song.updateOne({ _id: song._id }, { $push: { tracks: { $each: tracks } } });
     res.status(202).json({ song: await Song.findById(song._id) });
 }));
 

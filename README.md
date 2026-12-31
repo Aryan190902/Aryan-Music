@@ -26,4 +26,4 @@ npm run dev            # http://localhost:3000
 
 ## Music studio (admin only)
 
-`/admin/music` makes songs from lyrics with ACE-Step and lets you split them into instrument tracks, then cut, arrange, record over and mix them on a timeline. The model runs on Modal, not in this repo. Setup: `music-service/README.md`.
+`/admin/music` makes songs from lyrics, or adds instruments to your own vocal, with ACE-Step and lets you split them into instrument tracks, then cut, arrange, record over and mix them on a timeline. The model runs on Modal, not in this repo. Setup: `music-service/README.md`.

@@ -2,6 +2,13 @@
 const TRACKS = ['vocals', 'backing_vocals', 'drums', 'percussion', 'bass', 'guitar',
     'keyboard', 'strings', 'synth', 'brass', 'woodwinds', 'fx'];
 
+// What can be played to a vocal. A track made this way is named after its instrument ('bass_guitar').
+const INSTRUMENTS = ['piano', 'acoustic guitar', 'electric guitar', 'bass guitar', 'drums', 'tabla', 'sitar',
+    'flute', 'harmonium', 'violin', 'strings', 'synth', 'saxophone', 'dholak'];
+const slug = (instrument) => instrument.replaceAll(' ', '_');
+const INSTRUMENT_TRACKS = INSTRUMENTS.map(slug);
+const MOST_INSTRUMENTS = 6; // each one is a GPU run of its own
+
 const VOICES = {
     any: '',
     female: 'female vocal',
@@ -45,11 +52,39 @@ function readSong(body = {}) {
     return { song };
 }
 
+// The details sent with an uploaded vocal. Returns { song } or { error }.
+function readVocal(body = {}) {
+    let asked;
+    try {
+        asked = JSON.parse(body.instruments);
+    } catch {
+        asked = [];
+    }
+    const instruments = [...new Set(Array.isArray(asked) ? asked : [])].filter((name) => INSTRUMENTS.includes(name));
+    if (!instruments.length) return { error: 'Choose at least one instrument' };
+    if (instruments.length > MOST_INSTRUMENTS) return { error: `Choose up to ${MOST_INSTRUMENTS} instruments` };
+    const song = {
+        source: 'vocal',
+        title: text(body.title, 100) || 'My vocal',
+        genre: text(body.genre, 40),
+        instruments,
+        description: text(body.description, 300),
+        voice: 'any',
+        instrumental: false,
+    };
+    song.caption = [song.genre, instruments.join(', '), song.description].filter(Boolean).join(', ').slice(0, 512);
+    return { song };
+}
+
+// What ACE-Step is told about one added instrument.
+const layerCaption = (song, track) =>
+    [track.replaceAll('_', ' '), song.genre, song.description].filter(Boolean).join(', ').slice(0, 512);
+
 const TAKE_ID = /^take-[a-z0-9]{4,20}$/;
 const clamp = (value, low, high, fallback) =>
     Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
 // The tracks a request may talk about: the full song, the split parts and recordings.
-const trackNames = (body) => ['mix', ...TRACKS, ...Object.keys(body ?? {}).filter((key) => TAKE_ID.test(key)).slice(0, 30)];
+const trackNames = (body) => ['mix', ...new Set([...TRACKS, ...INSTRUMENT_TRACKS]), ...Object.keys(body ?? {}).filter((key) => TAKE_ID.test(key)).slice(0, 30)];
 
 // Fader settings, kept inside sensible ranges.
 function readMix(body = {}) {
@@ -83,4 +118,7 @@ function readClips(body = {}) {
     return clips;
 }
 
-module.exports = { TRACKS, TAKE_ID, readSong, readMix, readClips };
+module.exports = {
+    TRACKS, INSTRUMENT_TRACKS, MOST_INSTRUMENTS, slug, TAKE_ID,
+    readSong, readVocal, layerCaption, readMix, readClips,
+};

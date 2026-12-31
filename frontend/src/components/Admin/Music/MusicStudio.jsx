@@ -61,6 +61,12 @@ export default function MusicStudio() {
     requestAnimationFrame(() => list.current?.scrollIntoView({ behavior: 'smooth' }));
   }
 
+  // A vocal goes straight to the editor, where its instruments arrive one by one.
+  function vocalAdded(song) {
+    setSongs((old) => [song, ...old]);
+    setParams({ song: song._id });
+  }
+
   async function remove(song) {
     try {
       await api.delete(`/api/music/songs/${song._id}`);
@@ -98,7 +104,7 @@ export default function MusicStudio() {
           <SongForm header={<ModeSwitch mode={mode} onMode={setMode} />} onCreated={created} />
         </div>
         <div hidden={mode !== 'vocal'}>
-          <VocalForm header={<ModeSwitch mode={mode} onMode={setMode} />} />
+          <VocalForm header={<ModeSwitch mode={mode} onMode={setMode} />} onCreated={vocalAdded} />
         </div>
       </div>
       {!open && (

@@ -9,7 +9,7 @@ import api from '@/lib/api';
 import { formatDate } from '@/lib/format';
 
 import AudioPlayer from './AudioPlayer';
-import { lengthLabel } from './options';
+import { clock, lengthLabel } from './options';
 
 const STATUS = {
   working: { variant: 'secondary', label: 'Making…' },
@@ -36,7 +36,9 @@ export default function SongCard({ song, onEdit, onDelete }) {
     }
   }
 
-  const status = STATUS[song.status];
+  const vocal = song.source === 'vocal';
+  const adding = vocal && song.tracks.some((t) => t.status === 'working');
+  const status = adding ? { variant: 'secondary', label: 'Adding instruments…' } : STATUS[song.status];
   return (
     <li className="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm">
       <div className="flex items-start gap-4">
@@ -49,7 +51,9 @@ export default function SongCard({ song, onEdit, onDelete }) {
             <Badge variant={status.variant} className={status.className}>{status.label}</Badge>
           </div>
           <p className="text-sm text-muted-foreground break-words">{song.caption}</p>
-          <p className="text-xs text-muted-foreground">{lengthLabel(song.seconds)} · {formatDate(song.createdAt)}</p>
+          <p className="text-xs text-muted-foreground">
+            {vocal ? `Your vocal, ${clock(song.seconds)}` : lengthLabel(song.seconds)} · {formatDate(song.createdAt)}
+          </p>
           {song.status === 'working' && <p className="mt-2 text-sm">This can take a few minutes. You can leave the page.</p>}
           {song.status === 'failed' && (
             <div className="mt-2 text-sm">
@@ -81,7 +85,7 @@ export default function SongCard({ song, onEdit, onDelete }) {
         <div className="flex flex-wrap justify-end gap-2">
           {!src && (
             <Button size="sm" variant="outline" onClick={load} disabled={loading}>
-              <Play /> {loading ? 'Loading…' : 'Play'}
+              <Play /> {loading ? 'Loading…' : vocal ? 'Play vocal' : 'Play'}
             </Button>
           )}
           <Button size="sm" onClick={onEdit}><SlidersHorizontal /> Edit tracks</Button>

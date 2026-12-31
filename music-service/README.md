@@ -31,6 +31,14 @@ Then add two variables where the backend is hosted, and restart it:
 
 The first deploy builds a large image, and the first song also downloads the model, so both are slow.
 
+## Instruments for your own vocal
+
+Upload or record 10 seconds to 5 minutes of singing and the model plays each instrument you pick to fit it (ACE-Step's "lego" task, on `acestep-v15-base`). Each instrument is a GPU run of its own, so more instruments cost more. The vocal is stored in the Volume beside the songs.
+
+After pulling a change to this folder, run `modal deploy app.py` again. Until then the site says the music service is out of date.
+
+This has only been tested with a stand-in model. How well the real one follows a bare voice, and whether a new part comes back without the voice mixed in, are not yet known.
+
 ## Cost
 
 Modal bills the GPU (L4, about $0.74 an hour) while a container is up: starting, loading the model, working, and 30 seconds after its last job. The small web API is billed on CPU rates while it is awake. The Starter plan includes $30 of compute a month. Prices checked 30 Dec 2026 at [modal.com/pricing](https://modal.com/pricing).

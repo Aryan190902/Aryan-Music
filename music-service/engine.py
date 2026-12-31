@@ -66,3 +66,19 @@ def extract(handler, source: str, track: str, target: str) -> None:
         ),
         target,
     )
+
+
+def layer(handler, source: str, track: str, caption: str, target: str) -> None:
+    """Plays a new part to fit the source audio (ACE-Step's "lego" task, base model only)."""
+    _run(
+        handler,
+        dict(
+            task_type="lego",
+            src_audio=source,
+            instruction=f"Generate the {track.upper()} track based on the audio context:",
+            caption=caption,
+            inference_steps=50,
+            guidance_scale=7.0,
+        ),
+        target,
+    )

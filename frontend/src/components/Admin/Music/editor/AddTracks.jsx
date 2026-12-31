@@ -5,12 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Toggle } from '@/components/ui/toggle';
 
-import { TRACKS } from '../options';
+import { INSTRUMENTS, instrumentTrack, TRACKS, trackLabel } from '../options';
 
 /** Pick more parts to split out of the song, or to add to your vocal. */
 export default function AddTracks({ taken, busy, onSplit, fromVocal }) {
   const [open, setOpen] = useState(false);
   const [wanted, setWanted] = useState([]);
+  const choices = fromVocal ? INSTRUMENTS.map((name) => [instrumentTrack(name), trackLabel(instrumentTrack(name))]) : TRACKS;
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
@@ -24,7 +25,7 @@ export default function AddTracks({ taken, busy, onSplit, fromVocal }) {
             : 'The model rebuilds each part from the song, so it is a close match, not an exact split.'}
         </p>
         <div className="flex flex-wrap gap-1.5">
-          {TRACKS.filter(([name]) => !fromVocal || name !== 'vocals').map(([name, label]) => {
+          {choices.map(([name, label]) => {
             const status = taken.get(name);
             return (
               <Toggle key={name} className="h-8 px-3 text-xs" pressed={wanted.includes(name)}
@@ -36,14 +37,14 @@ export default function AddTracks({ taken, busy, onSplit, fromVocal }) {
             );
           })}
         </div>
-        <Button size="sm" className="mt-3 w-full" disabled={!wanted.length || busy}
+        <Button size="sm" className="mt-3 w-full" disabled={!wanted.length || busy || (fromVocal && wanted.length > 6)}
           onClick={async () => {
             if (await onSplit(wanted)) {
               setWanted([]);
               setOpen(false);
             }
           }}>
-          {busy ? 'Starting…' : wanted.length ? `${fromVocal ? 'Add' : 'Split'} ${wanted.length} part${wanted.length > 1 ? 's' : ''}` : 'Choose parts'}
+          {busy ? 'Starting…' : fromVocal && wanted.length > 6 ? 'Up to 6 at a time' : wanted.length ? `${fromVocal ? 'Add' : 'Split'} ${wanted.length} part${wanted.length > 1 ? 's' : ''}` : 'Choose parts'}
         </Button>
       </PopoverContent>
     </Popover>

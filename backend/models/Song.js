@@ -11,6 +11,8 @@ const trackSchema = new mongoose.Schema({
 // A generated song. The audio itself stays with the music service; this is what we know about it.
 const songSchema = new mongoose.Schema({
     title: { type: String, required: true },
+    // 'vocal': the "mix" is the admin's own singing and the tracks are instruments added to it.
+    source: { type: String, enum: ['lyrics', 'vocal'], default: 'lyrics' },
     genre: String,
     instruments: [String],
     voice: String,

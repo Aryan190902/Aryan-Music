@@ -17,6 +17,11 @@ module.exports = {
     NotConfigured,
     startSong: async (request) => (await client().post('/jobs', request)).data.id,
     startTracks: async (jobId, tracks) => (await client().post(`/jobs/${jobId}/tracks`, { tracks })).data.id,
+    // Your own singing, stored as a new song. Answers { id, seconds }.
+    startVocal: async (data, type) => (await client().post('/vocals', data,
+        { headers: { 'Content-Type': type }, maxBodyLength: Infinity })).data,
+    startLayer: async (jobId, name, caption) =>
+        (await client().post(`/jobs/${jobId}/layers`, { name, caption })).data.id,
     status: async (jobId) => (await client().get(`/jobs/${jobId}`)).data,
     audio: async (jobId, name) => {
         const reply = await client().get(`/jobs/${jobId}/audio/${name}`, { responseType: 'arraybuffer' });
