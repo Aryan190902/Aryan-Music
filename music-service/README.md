@@ -31,15 +31,15 @@ Then add two variables where the backend is hosted, and restart it:
 
 The first deploy builds a large image, and the first song also downloads the model, so both are slow.
 
-## Instruments for your own vocal
+## A backing track for your own vocal
 
-Upload or record 10 seconds to 5 minutes of singing and the model plays each instrument you pick to fit it (ACE-Step's "lego" task). One GPU job makes them in turn, rhythm first, and each new part hears your voice plus the parts already made. It uses `acestep-v15-xl-base`, which is larger than the model that splits songs: the first run downloads about 19 GB, and each run costs more. To use the smaller one, change `ARRANGER_MODEL` in `app.py`.
+Upload or record 10 seconds to 5 minutes of singing and the model makes one backing track with the instruments you pick, in a single run (ACE-Step's "complete" task). The editor can then split that backing into instrument tracks, one extra run each. It uses `acestep-v15-xl-base`, which is larger than the model that splits songs: the first run downloads about 19 GB. To use the smaller one, change `ARRANGER_MODEL` in `app.py`.
 
-Give a tempo, and record to the click, for parts that keep time better. A key helps too.
+Give a tempo, and record to the click, to help the backing keep time. A key helps too.
 
 After pulling a change to this folder, run `modal deploy app.py` again. Until then the site says the music service is out of date.
 
-**Not yet tested on the real model.** ACE-Step's users report that this task drifts in time and can sound poor ([#117](https://github.com/ace-step/ACE-Step-1.5/issues/117), [#369](https://github.com/ace-step/ACE-Step-1.5/issues/369)), so don't expect studio quality.
+**Not yet tested on the real model**, so it is not known how well the backing follows a voice, or whether it comes back with a copy of the voice in it. Split tracks can carry bits of other instruments.
 
 ## Cost
 

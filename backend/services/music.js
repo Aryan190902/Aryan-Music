@@ -20,8 +20,8 @@ module.exports = {
     // Your own singing, stored as a new song. Answers { id, seconds }.
     startVocal: async (data, type) => (await client().post('/vocals', data,
         { headers: { 'Content-Type': type }, maxBodyLength: Infinity })).data,
-    // One job makes the instruments in turn, each hearing the ones before it.
-    startLayers: async (jobId, request) => (await client().post(`/jobs/${jobId}/layers`, request)).data.id,
+    // One backing track to fit an uploaded vocal. It can then be split like any song.
+    startBacking: async (jobId, request) => (await client().post(`/jobs/${jobId}/backing`, request)).data.id,
     status: async (jobId) => (await client().get(`/jobs/${jobId}`)).data,
     audio: async (jobId, name) => {
         const reply = await client().get(`/jobs/${jobId}/audio/${name}`, { responseType: 'arraybuffer' });

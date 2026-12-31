@@ -5,7 +5,7 @@
   GET    /jobs/{id}                   working, done or failed
   GET    /jobs/{id}/audio/{name}      name is "mix", a track name or a recording id
   POST   /vocals                      store your own singing as a new song (converted to MP3)
-  POST   /jobs/{id}/layers            play instruments to fit that song, one after another
+  POST   /jobs/{id}/backing           make one backing track to fit that vocal (split it like a song)
   PUT    /jobs/{id}/takes/{take}      store a microphone recording made in the editor
   DELETE /jobs/{id}/takes/{take}      remove one
   DELETE /jobs/{id}                   delete that job's audio
@@ -29,7 +29,6 @@ from pydantic import BaseModel, Field
 TRACKS = ("vocals", "backing_vocals", "drums", "percussion", "bass", "guitar",
           "keyboard", "strings", "synth", "brass", "woodwinds", "fx")
 # The instruments that can be played to a vocal, and the ACE-Step track each one comes under.
-# The order is the order they are made in: rhythm first, so that everything later can hear a beat.
 INSTRUMENTS = {
     "drums": "drums", "tabla": "percussion", "dholak": "percussion", "bass_guitar": "bass",
     "acoustic_guitar": "guitar", "electric_guitar": "guitar", "piano": "keyboard", "harmonium": "keyboard",
@@ -58,13 +57,9 @@ class TrackRequest(BaseModel):
     tracks: list[str] = Field(min_length=1, max_length=len(TRACKS))
 
 
-class Layer(BaseModel):
-    name: str
+class BackingRequest(BaseModel):
+    instruments: list[str] = Field(min_length=1, max_length=len(INSTRUMENTS))
     caption: str = Field(min_length=1, max_length=512)
-
-
-class LayersRequest(BaseModel):
-    layers: list[Layer] = Field(min_length=1, max_length=len(INSTRUMENTS))
     bpm: int | None = Field(default=None, ge=40, le=240)
     key: str = Field(default="", pattern=r"^([A-G]#? (major|minor))?$")
 
@@ -180,7 +175,7 @@ def create_api(jobs, folder: str) -> FastAPI:
     @api.get("/jobs/{job_id}/audio/{name}")
     def audio(job_id: str, name: str) -> Response:
         take = TAKE_ID.fullmatch(name)
-        if not take and name != "mix" and name not in TRACKS and name not in INSTRUMENTS:
+        if not take and name not in ("mix", "backing") and name not in TRACKS:
             raise HTTPException(404, "No such track")
         check(job_id)
         with files:
@@ -222,16 +217,15 @@ def create_api(jobs, folder: str) -> FastAPI:
                 raise HTTPException(413, "That file is too big")
         return await run_in_threadpool(store_vocal, bytes(data))
 
-    @api.post("/jobs/{job_id}/layers", status_code=202)
-    def start_layers(job_id: str, request: LayersRequest) -> dict:
-        wanted = {layer.name: layer.caption for layer in request.layers}
-        if not set(wanted) <= set(INSTRUMENTS):
+    @api.post("/jobs/{job_id}/backing", status_code=202)
+    def start_backing(job_id: str, request: BackingRequest) -> dict:
+        if not set(request.instruments) <= set(INSTRUMENTS):
             raise HTTPException(422, "Unknown instrument")
         if not finished(check(job_id)):
             raise HTTPException(409, "That song is not ready")
-        layers = [{"name": name, "track": track, "caption": wanted[name]}
-                  for name, track in INSTRUMENTS.items() if name in wanted]
-        return {"id": jobs.layers(job_id, layers, request.bpm, request.key)}
+        # ACE-Step is told the families (keyboard, percussion...); the caption names the instruments.
+        tracks = [name for name in TRACKS if name in {INSTRUMENTS[i] for i in request.instruments}]
+        return {"id": jobs.backing(job_id, tracks, request.caption, request.bpm, request.key)}
 
     def check_take(job_id: str, take_id: str) -> None:
         check(job_id)

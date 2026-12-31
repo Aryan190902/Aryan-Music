@@ -8,8 +8,8 @@ const roleMiddleware = require('../middleware/role');
 const Song = require('../models/Song');
 const music = require('../services/music');
 const {
-    TRACKS, INSTRUMENT_TRACKS, MOST_INSTRUMENTS, slug, TAKE_ID,
-    readSong, readVocal, layerCaption, readMix, readClips,
+    TRACKS, BACKING_PARTS, slug, TAKE_ID,
+    readSong, readVocal, backingCaption, readMix, readClips,
 } = require('../services/songOptions');
 
 const router = Router();
@@ -39,14 +39,15 @@ const takeVocal = (req, res, next) => vocalUpload(req, res, (err) => {
     res.status(tooBig ? 413 : 400).json({ msg: tooBig ? 'That file is over 60 MB' : "Couldn't read the upload" });
 });
 
-// Asks the service for more instruments. Answers the tracks to show as being made.
-async function addLayers(song, jobId, names) {
-    const id = await music.startLayers(jobId, {
-        layers: names.map((name) => ({ name, caption: layerCaption(song, name) })),
+// Asks for the backing to a vocal. Answers the track to show as being made.
+async function startBacking(song, vocalId) {
+    const jobId = await music.startBacking(vocalId, {
+        instruments: song.instruments.map(slug),
+        caption: backingCaption(song),
         bpm: song.bpm ?? null,
         key: song.key ?? '',
     });
-    return names.map((name) => ({ name, jobId: id, status: 'working' }));
+    return { name: 'backing', jobId, status: 'working' };
 }
 
 const findSong = async (id) => (mongoose.isValidObjectId(id) ? Song.findById(id) : null);
@@ -100,7 +101,7 @@ router.post('/songs', handle(async (req, res) => {
     res.status(201).json({ song: await Song.create({ ...song, jobId }) });
 }));
 
-// Your own singing (a file or a recording) plus the instruments to play to it.
+// Your own singing (a file or a recording) plus the instruments its backing should have.
 router.post('/vocals', takeVocal, handle(async (req, res) => {
     const { song, error } = readVocal(req.body);
     if (error) return res.status(400).json({ msg: error });
@@ -118,7 +119,7 @@ router.post('/vocals', takeVocal, handle(async (req, res) => {
     }
     let tracks;
     try {
-        tracks = await addLayers(song, vocal.id, song.instruments.map(slug));
+        tracks = [await startBacking(song, vocal.id)];
     } catch (err) {
         await music.remove(vocal.id).catch(() => {}); // don't leave a vocal that no song points to
         throw err;
@@ -131,8 +132,9 @@ router.post('/songs/:id/tracks', handle(async (req, res) => {
     const song = await findSong(req.params.id);
     if (!song) return res.status(404).json({ msg: 'Not found' });
     if (song.status !== 'done') return res.status(409).json({ msg: 'The song is not ready yet' });
+    // A vocal's parts are split from its backing, not from the singing.
     const vocal = song.source === 'vocal';
-    const allowed = vocal ? INSTRUMENT_TRACKS : TRACKS;
+    const allowed = vocal ? ['backing', ...BACKING_PARTS] : TRACKS;
     const asked = Array.isArray(req.body.tracks) ? req.body.tracks.filter((t) => allowed.includes(t)) : [];
     const have = new Set(song.tracks.filter((t) => t.status !== 'failed').map((t) => t.name));
     const wanted = [...new Set(asked)].filter((name) => !have.has(name));
@@ -140,13 +142,12 @@ router.post('/songs/:id/tracks', handle(async (req, res) => {
     if (!wanted.length) return res.json({ song });
 
     let tracks;
-    if (vocal) {
-        if (wanted.length > MOST_INSTRUMENTS) {
-            return res.status(400).json({ msg: `Add up to ${MOST_INSTRUMENTS} instruments at a time` });
-        }
-        tracks = await addLayers(song, song.jobId, wanted);
+    if (vocal && wanted.includes('backing')) {
+        tracks = [await startBacking(song, song.jobId)];
     } else {
-        const jobId = await music.startTracks(song.jobId, wanted);
+        const source = vocal ? song.tracks.find((t) => t.name === 'backing' && t.status === 'done')?.jobId : song.jobId;
+        if (!source) return res.status(409).json({ msg: 'The backing track is not ready yet' });
+        const jobId = await music.startTracks(source, wanted);
         tracks = wanted.map((name) => ({ name, jobId, status: 'working' }));
     }
     await Song.updateOne({ _id: song._id }, { $pull: { tracks: { name: { $in: tracks.map((t) => t.name) } } } });

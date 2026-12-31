@@ -43,13 +43,8 @@ export const TRACKS = [
   ['brass', 'Brass'], ['woodwinds', 'Woodwinds'], ['fx', 'Effects'],
 ];
 
-/** A track made for a vocal is named after its instrument. */
-export const instrumentTrack = (instrument) => instrument.replaceAll(' ', '_');
-
-export const trackLabel = (name) =>
-  name === 'mix'
-    ? 'Full song'
-    : Object.fromEntries(TRACKS)[name] ?? (name.charAt(0).toUpperCase() + name.slice(1)).replaceAll('_', ' ');
+const LABELS = { mix: 'Full song', backing: 'Backing track', ...Object.fromEntries(TRACKS) };
+export const trackLabel = (name) => LABELS[name] ?? name;
 
 /** 75 -> "1:15" */
 export const clock = (seconds) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;

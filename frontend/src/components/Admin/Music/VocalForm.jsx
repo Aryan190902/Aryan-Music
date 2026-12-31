@@ -15,7 +15,7 @@ import VocalInput from './VocalInput';
 
 const EXTENSION = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/ogg': 'ogg' };
 
-/** Start from your own singing and have instruments played around it. */
+/** Start from your own singing and have a backing track made for it. */
 export default function VocalForm({ header, onCreated }) {
   const [vocal, setVocal] = useState(null);
   const [genre, setGenre] = useState('pop');
@@ -33,7 +33,7 @@ export default function VocalForm({ header, onCreated }) {
   };
   const toggle = (name) => {
     setPicked(true);
-    setInstruments((old) => (old.includes(name) ? old.filter((n) => n !== name) : [...old, name].slice(0, 6)));
+    setInstruments((old) => (old.includes(name) ? old.filter((n) => n !== name) : [...old, name].slice(0, 8)));
   };
   const count = instruments.length;
 
@@ -53,7 +53,7 @@ export default function VocalForm({ header, onCreated }) {
     setBusy(true);
     try {
       const reply = await api.post('/api/music/vocals', data);
-      toast.success('Adding your instruments. The first one after a break takes longer.');
+      toast.success('Making your backing track. The first one after a break takes longer.');
       setVocal(null);
       setTitle('');
       onCreated(reply.data.song);
@@ -81,8 +81,8 @@ export default function VocalForm({ header, onCreated }) {
             <VocalInput value={vocal} onChange={setVocal} bpm={Number(bpm)} />
           </div>
           <fieldset className="sm:col-span-2">
-            <legend className="mb-1 text-sm font-semibold">Instruments to add</legend>
-            <p className="mb-2 text-xs text-muted-foreground">Each comes back as its own track. Rhythm is made first and the rest play along, so pick drums, tabla or dholak.</p>
+            <legend className="mb-1 text-sm font-semibold">Instruments in the backing</legend>
+            <p className="mb-2 text-xs text-muted-foreground">They're played together as one backing track, which you can split into separate tracks afterwards.</p>
             <div className="flex flex-wrap gap-2">
               {INSTRUMENTS.map((name) => (
                 <Toggle key={name} className="capitalize" pressed={instruments.includes(name)} onPressedChange={() => toggle(name)}>
@@ -99,9 +99,9 @@ export default function VocalForm({ header, onCreated }) {
             {(id) => <Input id={id} maxLength={300} value={description} onChange={(e) => setDescription(e.target.value)} />}
           </Field>
           <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
-            <p className="text-xs text-muted-foreground">More instruments take longer and cost more.</p>
+            <p className="text-xs text-muted-foreground">Splitting it later costs one more run for each track.</p>
             <Button type="submit" disabled={!vocal || !count || busy}>
-              <Wand2 /> {busy ? 'Sending…' : count ? `Add ${count} instrument${count > 1 ? 's' : ''}` : 'Choose instruments'}
+              <Wand2 /> {busy ? 'Sending…' : count ? 'Make the backing' : 'Choose instruments'}
             </Button>
           </div>
         </form>

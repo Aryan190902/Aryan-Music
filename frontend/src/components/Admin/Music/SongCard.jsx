@@ -37,8 +37,8 @@ export default function SongCard({ song, onEdit, onDelete }) {
   }
 
   const vocal = song.source === 'vocal';
-  const adding = vocal && song.tracks.some((t) => t.status === 'working');
-  const status = adding ? { variant: 'secondary', label: 'Adding instruments…' } : STATUS[song.status];
+  const adding = vocal && song.tracks.some((t) => t.name === 'backing' && t.status === 'working');
+  const status = adding ? { variant: 'secondary', label: 'Making backing…' } : STATUS[song.status];
   return (
     <li className="grid gap-3 rounded-2xl border bg-card p-4 shadow-sm">
       <div className="flex items-start gap-4">

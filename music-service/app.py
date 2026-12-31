@@ -6,16 +6,18 @@ Deploy from this folder with:  modal deploy app.py   (setup steps are in README.
 The GPU is used by two workers that only run while there is a job:
   Generator  turns lyrics and a description into a song (the fast "turbo" model)
   Splitter   pulls single instrument tracks out of a song (only ACE-Step's "base" models can)
-  Arranger   plays instruments to fit your own vocal, using the larger "XL" base model
+  Arranger   plays a backing track to fit your own vocal, using the larger "XL" base model
 The web API runs on a CPU and never loads a model.
 """
+
+import os
 
 import modal
 
 # The ACE-Step version this code was written against.
 ACE_STEP_COMMIT = "2e59c9d00d62c86ddb3d3b779203a20663f001f7"
 ACE_DIR = "/opt/ace-step"
-# The model that plays along to a vocal. XL sounds better than "acestep-v15-base", and each run
+# The model that makes the backing for a vocal. XL sounds better than "acestep-v15-base", and each run
 # takes longer and costs more. Change this line to go back.
 ARRANGER_MODEL = "acestep-v15-xl-base"
 
@@ -91,14 +93,17 @@ class Splitter:
 
         songs.reload()
         job_id = modal.current_function_call_id()
+        source = f"/songs/{source_id}.backing.mp3"  # a backing made for a vocal
+        if not os.path.exists(source):
+            source = f"/songs/{source_id}.mix.mp3"
         for track in tracks:
-            extract(self.model, f"/songs/{source_id}.mix.mp3", track, f"/songs/{job_id}.{track}.mp3")
+            extract(self.model, source, track, f"/songs/{job_id}.{track}.mp3")
             songs.commit()
         open(f"/songs/{job_id}.done", "w").close()
         songs.commit()
 
 
-@app.cls(**{**GPU_SETTINGS, "timeout": 3600})  # several long parts, one after another
+@app.cls(**GPU_SETTINGS)
 class Arranger:
     @modal.enter()
     def load(self):
@@ -108,11 +113,17 @@ class Arranger:
         models.commit()
 
     @modal.method()
-    def arrange(self, source_id: str, layers: list[dict], bpm: int | None, key: str):
-        from engine import arrange
+    def backing(self, source_id: str, tracks: list[str], caption: str, bpm: int | None, key: str):
+        from engine import backing
 
+        songs.reload()
+        vocal = f"/songs/{source_id}.vocal.flac"
+        if not os.path.exists(vocal):
+            vocal = f"/songs/{source_id}.mix.mp3"  # uploaded before the lossless copy was kept
         job_id = modal.current_function_call_id()
-        arrange(self.model, "/songs", source_id, job_id, layers, bpm, key, songs.reload, songs.commit)
+        backing(self.model, vocal, tracks, caption, bpm, key, f"/songs/{job_id}.backing.mp3")
+        open(f"/songs/{job_id}.done", "w").close()
+        songs.commit()
 
 
 @app.function(
@@ -138,8 +149,8 @@ class ModalJobs:
     def split(self, source_id: str, tracks: list[str]) -> str:
         return Splitter().split.spawn(source_id, tracks).object_id
 
-    def layers(self, source_id: str, layers: list[dict], bpm: int | None, key: str) -> str:
-        return Arranger().arrange.spawn(source_id, layers, bpm, key).object_id
+    def backing(self, source_id: str, tracks: list[str], caption: str, bpm: int | None, key: str) -> str:
+        return Arranger().backing.spawn(source_id, tracks, caption, bpm, key).object_id
 
     def state(self, job_id: str) -> tuple[str, str | None]:
         try:

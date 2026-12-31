@@ -2,32 +2,15 @@
 const TRACKS = ['vocals', 'backing_vocals', 'drums', 'percussion', 'bass', 'guitar',
     'keyboard', 'strings', 'synth', 'brass', 'woodwinds', 'fx'];
 
-// What can be played to a vocal. A track made this way is named after its instrument ('bass_guitar').
+// What can be asked for in the backing to a vocal.
 const INSTRUMENTS = ['piano', 'acoustic guitar', 'electric guitar', 'bass guitar', 'drums', 'tabla', 'sitar',
     'flute', 'harmonium', 'violin', 'strings', 'synth', 'saxophone', 'dholak'];
 const slug = (instrument) => instrument.replaceAll(' ', '_');
-const INSTRUMENT_TRACKS = INSTRUMENTS.map(slug);
-const MOST_INSTRUMENTS = 6; // each one is a GPU run of its own
+const MOST_INSTRUMENTS = 8;
 const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const KEYS = NOTES.flatMap((note) => [`${note} major`, `${note} minor`]);
-
-// How each instrument should play around a voice. The model does better with a description.
-const SOUNDS = {
-    drums: 'acoustic drum kit playing a steady groove with kick and snare',
-    tabla: 'tabla playing a steady taal',
-    dholak: 'dholak playing a steady folk rhythm',
-    bass_guitar: 'electric bass guitar playing simple root notes on the beat',
-    acoustic_guitar: 'acoustic guitar strumming chords',
-    electric_guitar: 'clean electric guitar playing chords',
-    piano: 'piano playing soft chords',
-    harmonium: 'harmonium holding chords',
-    synth: 'warm synth pad holding chords',
-    strings: 'string section playing long chords',
-    violin: 'solo violin playing gentle fills between the vocal lines',
-    sitar: 'sitar playing gentle fills between the vocal lines',
-    flute: 'flute playing gentle fills between the vocal lines',
-    saxophone: 'saxophone playing gentle fills between the vocal lines',
-};
+// What a backing can be split into. There is no voice in it to pull out.
+const BACKING_PARTS = TRACKS.filter((name) => !['vocals', 'backing_vocals'].includes(name));
 
 const VOICES = {
     any: '',
@@ -102,16 +85,17 @@ function readVocal(body = {}) {
     return { song };
 }
 
-// What ACE-Step is told about one added instrument.
-const layerCaption = (song, track) => [
-    SOUNDS[track], song.genre, song.description, 'in time and in key with the singer, clean studio recording',
+// What ACE-Step is told about the backing to make.
+const backingCaption = (song) => [
+    song.genre, `accompaniment with ${song.instruments.join(', ')}`, song.description,
+    'in time and in key with the singer, clean studio recording',
 ].filter(Boolean).join(', ').slice(0, 512);
 
 const TAKE_ID = /^take-[a-z0-9]{4,20}$/;
 const clamp = (value, low, high, fallback) =>
     Number.isFinite(value) ? Math.min(high, Math.max(low, value)) : fallback;
 // The tracks a request may talk about: the full song, the split parts and recordings.
-const trackNames = (body) => ['mix', ...new Set([...TRACKS, ...INSTRUMENT_TRACKS]), ...Object.keys(body ?? {}).filter((key) => TAKE_ID.test(key)).slice(0, 30)];
+const trackNames = (body) => ['mix', 'backing', ...TRACKS, ...Object.keys(body ?? {}).filter((key) => TAKE_ID.test(key)).slice(0, 30)];
 
 // Fader settings, kept inside sensible ranges.
 function readMix(body = {}) {
@@ -146,6 +130,6 @@ function readClips(body = {}) {
 }
 
 module.exports = {
-    TRACKS, INSTRUMENT_TRACKS, MOST_INSTRUMENTS, slug, TAKE_ID,
-    readSong, readVocal, layerCaption, readMix, readClips,
+    TRACKS, BACKING_PARTS, slug, TAKE_ID,
+    readSong, readVocal, backingCaption, readMix, readClips,
 };
