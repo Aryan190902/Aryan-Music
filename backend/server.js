@@ -12,6 +12,7 @@ const updateRoutes = require('./routes/update.js');
 const videoRoutes = require('./routes/video.js');
 const keepAlive = require('./keepAlive.js');
 const lessonRoutes = require('./routes/lesson.js');
+const musicRoutes = require('./routes/music.js');
 
 // Comma-separated list. Set ALLOWED_ORIGINS=http://localhost:3000 to run locally.
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "https://aryanmusic.co.in").split(",");
@@ -41,6 +42,7 @@ app.get('/', (req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api/music', musicRoutes);
 app.use('/api', imageRoutes);
 app.use('/api', updateRoutes);
 app.use('/api', videoRoutes);

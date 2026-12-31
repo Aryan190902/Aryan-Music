@@ -1,4 +1,4 @@
-import { ChevronRight, Clapperboard, FileMusic, Megaphone, Store, Users } from 'lucide-react';
+import { ChevronRight, Clapperboard, FileMusic, Megaphone, Music, Store, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import Page from '@/components/common/Page';
@@ -10,6 +10,7 @@ const SECTIONS = [
   ['/admin/featured-video', 'Featured video', "Change this week's video", Clapperboard],
   ['/admin/update-role', 'Roles', 'Enrol students and admins', Users],
   ['/admin/lessons', 'Lessons', 'Upload, show or delete lessons', FileMusic],
+  ['/admin/music', 'Music studio', 'Make songs and mix their tracks', Music],
 ];
 
 export default function Admin() {
