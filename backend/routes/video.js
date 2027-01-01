@@ -27,7 +27,7 @@ router.post('/upload-featured-video', authMiddleware, roleMiddleware(['Admin']),
         const updatedVideo = await FeaturedVideoData.findOneAndUpdate(
             {},
             {$set :{name: name, videoUrl: result.secure_url}},
-            {new: true, upsert: true}
+            {returnDocument: 'after', upsert: true}
         )
         // Delete old videos from the folder
         const allVideos = await cloudinary.search
