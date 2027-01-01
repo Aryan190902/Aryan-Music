@@ -20,7 +20,10 @@ const storage = multer.diskStorage({
     }
 })
 
-const upload = multer({ storage });
+const upload = multer({
+    storage,
+    limits: { fileSize: 100000000, files: 1, fields: 10, fieldNestingDepth: 0, fieldArrayIndexLimit: 0 },
+});
 
 router.put('/update-role/:id', authMiddleware, roleMiddleware(['Admin']), async (req, res) => {
     try{

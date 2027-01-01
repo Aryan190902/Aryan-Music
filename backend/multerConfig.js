@@ -15,7 +15,8 @@ const storage = multer.diskStorage({
 // Initialize multer
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 100000000 }, // Increase the size limit to 100MB for video
+  // 100MB for video. The forms send one file and a few plain fields.
+  limits: { fileSize: 100000000, files: 1, fields: 10, fieldNestingDepth: 0, fieldArrayIndexLimit: 0 },
   fileFilter: (req, file, cb) => {
     // Allowed file types for images and videos
     const imageTypes = /jpeg|jpg|png/;
