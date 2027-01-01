@@ -27,6 +27,10 @@ app.use(cors({
   }
 }))
 app.use(express.json({extended: false}));
+// Number of proxies in front of the server, so rate limits can tell visitors apart.
+if(Number(process.env.TRUST_PROXY) > 0){
+  app.set('trust proxy', Number(process.env.TRUST_PROXY));
+}
 keepAlive();
 // MongoDB connection
 mongoose.connect(process.env.MONGODB_URI+"/MainDB")

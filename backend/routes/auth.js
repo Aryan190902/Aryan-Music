@@ -3,9 +3,16 @@ const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 const User = require('../models/Users')
 const router = express.Router()
+const { loginLimit, guessingLimit, signupLimit } = require('../middleware/rateLimit')
 
-router.post('/register', async(req, res) => {
+// Sign-in fields must be plain, non-empty text.
+const isText = (...values) => values.every((value) => typeof value === 'string' && value)
+
+router.post('/register', signupLimit, async(req, res) => {
     const {name, mobileNo, username, password} = req.body
+    if(!isText(name, mobileNo, username, password)){
+        return res.status(400).json({ msg: 'Please fill in every field' });
+    }
     try{
         let user = await User.findOne({username});
         if(user){
@@ -36,8 +43,11 @@ router.post('/register', async(req, res) => {
     }
 });
 
-router.post('/login', async(req, res) => {
+router.post('/login', guessingLimit, loginLimit, async(req, res) => {
     const {username, password} = req.body;
+    if(!isText(username, password)){
+        return res.status(400).json({ msg: 'Invalid Credentials' });
+    }
     try{
         let user = await User.findOne({username});
         if(!user){
