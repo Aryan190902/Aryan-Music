@@ -133,7 +133,7 @@ test('the music studio makes, lists and deletes a song', async ({ page }) => {
   const title = unique('Practice loop');
   await page.goto('/admin/music');
   await page.getByRole('switch', { name: 'Instrumental only' }).click();
-  await page.getByLabel('Title (optional)').fill(title);
+  await page.getByRole('textbox', { name: 'Title (optional)' }).fill(title);
   await page.getByRole('button', { name: 'Make the song' }).click();
 
   const row = main(page).getByRole('listitem').filter({ hasText: title });
